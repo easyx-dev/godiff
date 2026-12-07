@@ -204,7 +204,7 @@ func (w *window) nextHunk(dir int) {
 		}
 	}
 	a := anchors[at]
-	w.selFile, w.selHunk, w.noteSel = a.file, a.hunk, nil
+	w.selFile, w.selHunk = a.file, a.hunk
 	if a.hunk < 0 {
 		w.list.ScrollTo(a.row, ui.Start)
 	} else {
@@ -222,42 +222,4 @@ func (w *window) isSelectedLine(f *fileState, s lineSide) bool {
 		return false
 	}
 	return w.files[w.selFile] == f
-}
-
-// commentOnSelection starts a comment on the changed lines of the hunk
-// chosen with j and k.
-func (w *window) commentOnSelection() bool {
-	if w.selFile < 0 || w.selFile >= len(w.files) || w.selHunk < 0 {
-		return false
-	}
-	f := w.files[w.selFile]
-	if w.selHunk >= len(f.Hunks) {
-		return false
-	}
-	h := f.Hunks[w.selHunk]
-	start, end, sd := 0, 0, sideNew
-	for _, l := range h.Lines {
-		if l.Kind == diff.Add {
-			if start == 0 {
-				start = l.New
-			}
-			end = l.New
-		}
-	}
-	if start == 0 {
-		sd = sideOld
-		for _, l := range h.Lines {
-			if l.Kind == diff.Del {
-				if start == 0 {
-					start = l.Old
-				}
-				end = l.Old
-			}
-		}
-	}
-	if start == 0 {
-		return false
-	}
-	w.addComment(f.Path, sd, start, end)
-	return true
 }

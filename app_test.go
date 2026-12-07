@@ -98,7 +98,6 @@ func newTestWindow(t *testing.T, dir string) (*window, *ui.Tester) {
 	w.sidebarShown, w.sidebarWidth = true, sidebarDefault
 	w.load()
 	w.loadHistory()
-	w.loadUser()
 	tt := ui.NewTester(w.view, 1280, 860)
 	tt.Frame()
 	return w, tt
@@ -169,45 +168,6 @@ func TestUnified(t *testing.T) {
 	snapshot(t, tt, "unified")
 }
 
-func TestComments(t *testing.T) {
-	w, tt := newTestWindow(t, testRepo(t))
-	// j chooses the first hunk, Enter comments on it.
-	w.focusList = true
-	tt.Frame()
-	tt.Key(0, ui.KeyJ)
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if len(w.comments) != 1 {
-		t.Fatalf("comments: %d", len(w.comments))
-	}
-	tt.Type("Rename this.")
-	tt.Key(ui.Cmd, ui.KeyEnter)
-	tt.Frame()
-	snapshot(t, tt, "comment")
-	if !w.comments[0].pending() {
-		t.Fatalf("comment %+v", w.comments[0])
-	}
-	md := w.commentsMarkdown()
-	if !strings.HasPrefix(md, "# Address these Review Comments\n\n1. **docs/long.txt** (New line ") || !strings.Contains(md, "   Rename this.") || !strings.Contains(md, "   ```diff\n   @@ ") {
-		t.Errorf("markdown:\n%s", md)
-	}
-}
-
-func TestReviewShortcutsFromSidebar(t *testing.T) {
-	w, tt := newTestWindow(t, testRepo(t))
-	if err := tt.Click("old.txt"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.Focused("Changed files") {
-		t.Fatal("the sidebar did not take focus")
-	}
-	tt.Key(0, ui.KeyJ)
-	tt.Key(0, ui.KeyEnter)
-	if len(w.comments) != 1 {
-		t.Fatalf("review shortcuts from the sidebar: %d comments", len(w.comments))
-	}
-}
-
 func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 	for _, name := range []string{"filter", "load error", "commit"} {
 		t.Run(name, func(t *testing.T) {
@@ -233,8 +193,7 @@ func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 				t.Fatal("the empty file tree was built")
 			}
 			tt.Key(0, ui.KeyJ)
-			tt.Key(0, ui.KeyEnter)
-			if w.selHunk >= 0 || len(w.comments) != 0 {
+			if w.selHunk >= 0 {
 				t.Fatal("review shortcuts ran while its list was hidden")
 			}
 
@@ -246,9 +205,8 @@ func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 				t.Fatal("the returning review did not take focus")
 			}
 			tt.Key(0, ui.KeyJ)
-			tt.Key(0, ui.KeyEnter)
-			if len(w.comments) != 1 {
-				t.Fatalf("review shortcuts did not return: %d comments", len(w.comments))
+			if w.selHunk < 0 {
+				t.Fatal("review shortcuts did not return")
 			}
 		})
 	}

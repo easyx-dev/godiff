@@ -19,7 +19,7 @@ func (w *window) captureIfAsked() {
 	}
 	go func() {
 		time.Sleep(2500 * time.Millisecond)
-		// A pull request loads from GitHub, which takes its time.
+		// A load can take its time, as the files' contents are read.
 		w.waitFor(time.Minute, func() bool { return !w.loading })
 		if setup := os.Getenv("GODIFF_CAPTURE_SETUP"); setup != "" {
 			var prof *os.File
@@ -36,13 +36,6 @@ func (w *window) captureIfAsked() {
 			}
 			w.win.Update(func() { w.debugSetup(setup) })
 			time.Sleep(1200 * time.Millisecond)
-			if setup == "ai" {
-				w.waitFor(10*time.Minute, func() bool {
-					st := w.analyses[w.source]
-					return st == nil || !st.running
-				})
-				time.Sleep(500 * time.Millisecond)
-			}
 			if prof != nil {
 				pprof.StopCPUProfile()
 				prof.Close()
@@ -77,19 +70,9 @@ func (w *window) debugSetup(setup string) {
 	case "find":
 		w.finding = true
 		w.query = "grip"
-	case "comment":
-		w.nextHunk(1)
-		w.commentOnSelection()
-		for _, c := range w.comments {
-			c.text = "Should the grip be wider on vertical splits too?"
-		}
 	case "wrap":
 		w.settings.WordWrap = true
 		w.rowsDirty = true
-	case "pulls":
-		w.showPulls()
-	case "ai":
-		w.runAnalysis()
 	}
 }
 

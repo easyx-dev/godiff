@@ -3,7 +3,6 @@ package main
 import (
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/fileicon"
-	"github.com/egoist/godiff/internal/github"
 	"github.com/egoist/godiff/internal/highlight"
 	"github.com/egoist/mygo/ui"
 )
@@ -54,6 +53,14 @@ func fileIcon(c *ui.Context, f *fileState, size float32) ui.Element {
 	return ui.Icon(c, f.kind.SVG).FontSize(size).TextColor(f.kind.Color(t.Dark)).Shrink(0)
 }
 
+// side is the side of a diff: the new file's lines, or the old file's.
+type side uint8
+
+const (
+	sideNew side = iota
+	sideOld
+)
+
 // spanKey identifies the code of a line on one side, in the light or the
 // dark.
 type spanKey struct {
@@ -69,19 +76,14 @@ type gapShown struct{ top, bottom int }
 type rowKind uint8
 
 const (
-	rowHeader  rowKind = iota // a file's header, pinned while its lines scroll
-	rowNote                   // why the lines do not show
-	rowImage                  // a picture, before and after
-	rowGap                    // unchanged lines not shown
-	rowLine                   // a line, or a pair of lines side by side
-	rowComment                // a comment on the line above
-	rowEnd                    // the bottom of a file's card
-	rowCommit                 // the message of the commit shown
-	rowPull                   // the pull request shown
-	rowSummary                // the agent's review of the changes
-	rowGroup                  // the header of a group of files
-	rowThread                 // a review thread of the pull request
-	rowAINote                 // a note of the agent's review
+	rowHeader rowKind = iota // a file's header, pinned while its lines scroll
+	rowNote                  // why the lines do not show
+	rowImage                 // a picture, before and after
+	rowGap                   // unchanged lines not shown
+	rowLine                  // a line, or a pair of lines side by side
+	rowEnd                   // the bottom of a file's card
+	rowCommit                // the message of the commit shown
+	rowGroup                 // the header of a group of files
 )
 
 // row is a row of the diff surface.
@@ -99,16 +101,12 @@ type row struct {
 	// lines it hides.
 	gap   int32
 	count int32
-	// For comments: the comment, the thread or the note.
-	comment *comment
-	thread  *github.Thread
-	note    *aiNote
 }
 
 // banner reports whether the row stands above the files: the commit's
-// message, the pull request, the agent's review.
+// message.
 func (r *row) banner() bool {
-	return r.kind == rowCommit || r.kind == rowPull || r.kind == rowSummary
+	return r.kind == rowCommit
 }
 
 // rowKey identifies a row across rebuilds, so that the list keeps its
@@ -118,9 +116,6 @@ type rowKey struct {
 	file     string
 	old, new int32
 	gap      int32
-	comment  *comment
-	thread   int64
-	note     *aiNote
 }
 
 // oneSided reports whether the file is all new or all gone, with lines on
@@ -236,13 +231,6 @@ func (w *window) buildRows() {
 		// The message scrolls with the changes, long as it may be.
 		rows = append(rows, row{kind: rowCommit})
 	}
-	if w.source.kind == sourcePull && w.pr != nil && w.pr.meta != nil {
-		rows = append(rows, row{kind: rowPull})
-	}
-	if w.showSummary() {
-		rows = append(rows, row{kind: rowSummary})
-	}
-	w.placed = map[any]bool{}
 	group := -1
 	for fi, f := range w.files {
 		if !w.fileVisible(fi) {
@@ -258,20 +246,13 @@ func (w *window) buildRows() {
 			rows = append(rows, row{kind: rowEnd, file: idx})
 			continue
 		}
-		for _, n := range w.notes[f.Path] {
-			if n.file {
-				rows = append(rows, row{kind: rowAINote, file: idx, note: n})
-			}
-		}
 		if f.oldImage != nil || f.newImage != nil {
 			rows = append(rows, row{kind: rowImage, file: idx})
-			rows = w.appendUnplaced(rows, idx, f)
 			rows = append(rows, row{kind: rowEnd, file: idx})
 			continue
 		}
 		if note := w.fileNote(f); note != "" {
 			rows = append(rows, row{kind: rowNote, file: idx})
-			rows = w.appendUnplaced(rows, idx, f)
 			rows = append(rows, row{kind: rowEnd, file: idx})
 			continue
 		}
@@ -309,14 +290,12 @@ func (w *window) buildRows() {
 			if !split {
 				for li := range lines {
 					rows = append(rows, row{kind: rowLine, file: idx, hunk: h, a: int32(li), b: -1})
-					rows = w.appendComments(rows, idx, f, &lines[li])
 				}
 				continue
 			}
 			for li := 0; li < len(lines); {
 				if lines[li].Kind == diff.Context {
 					rows = append(rows, row{kind: rowLine, file: idx, hunk: h, a: int32(li), b: int32(li)})
-					rows = w.appendComments(rows, idx, f, &lines[li])
 					li++
 					continue
 				}
@@ -339,113 +318,33 @@ func (w *window) buildRows() {
 						b = int32(addStart + k)
 					}
 					rows = append(rows, row{kind: rowLine, file: idx, hunk: h, a: a, b: b})
-					if a >= 0 {
-						rows = w.appendComments(rows, idx, f, &lines[a])
-					}
-					if b >= 0 {
-						rows = w.appendComments(rows, idx, f, &lines[b])
-					}
 				}
 			}
 		}
 		if len(f.Hunks) > 0 {
 			addGap(f.gapBefore(len(f.Hunks)))
 		}
-		rows = w.appendUnplaced(rows, idx, f)
 		rows = append(rows, row{kind: rowEnd, file: idx})
 	}
 	w.rows = rows
 	w.rowsDirty = false
 }
 
-// threads returns the review threads of a file of the pull request shown.
-func (w *window) threads(path string) []*github.Thread {
-	if w.pr == nil || w.pr.reviews == nil {
-		return nil
-	}
-	var out []*github.Thread
-	for _, t := range w.pr.reviews.Threads {
-		if t.Path == path {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// appendUnplaced adds the threads and the notes of a file whose lines
-// do not show: outdated, or in lines hidden.
-func (w *window) appendUnplaced(rows []row, idx int32, f *fileState) []row {
-	for _, t := range w.threads(f.Path) {
-		if !w.placed[t] {
-			rows = append(rows, row{kind: rowThread, file: idx, thread: t})
-		}
-	}
-	for _, n := range w.notes[f.Path] {
-		if !n.file && !w.placed[n] {
-			rows = append(rows, row{kind: rowAINote, file: idx, note: n})
-		}
-	}
-	return rows
-}
-
 // appendContext adds a line of context the user expanded.
 func (w *window) appendContext(rows []row, idx int32, f *fileState, old, new int32) []row {
-	rows = append(rows, row{kind: rowLine, file: idx, hunk: -1, a: -1, b: -1, old: old, new: new})
-	line := diff.Line{Kind: diff.Context, Old: int(old), New: int(new)}
-	return w.appendComments(rows, idx, f, &line)
-}
-
-// appendComments adds the threads, the notes and the comments on a line.
-func (w *window) appendComments(rows []row, idx int32, f *fileState, l *diff.Line) []row {
-	on := func(sd side, line int) bool {
-		// Unchanged lines take comments on either side.
-		return (sd == sideOld && l.Kind != diff.Add && line == l.Old) || (sd == sideNew && l.Kind != diff.Del && line == l.New)
-	}
-	for _, t := range w.threads(f.Path) {
-		if t.Outdated || t.Line == 0 || w.placed[t] {
-			continue
-		}
-		sd := sideNew
-		if t.Side == github.Left {
-			sd = sideOld
-		}
-		if on(sd, t.Line) {
-			w.placed[t] = true
-			rows = append(rows, row{kind: rowThread, file: idx, thread: t})
-		}
-	}
-	for _, n := range w.notes[f.Path] {
-		if !n.file && !w.placed[n] && on(n.side, n.line) {
-			w.placed[n] = true
-			rows = append(rows, row{kind: rowAINote, file: idx, note: n})
-		}
-	}
-	for _, cm := range w.comments {
-		if cm.path != f.Path {
-			continue
-		}
-		// Unchanged lines take comments on either side.
-		if (cm.side == sideOld && l.Kind != diff.Add && cm.line == l.Old) ||
-			(cm.side == sideNew && l.Kind != diff.Del && cm.line == l.New) {
-			rows = append(rows, row{kind: rowComment, file: idx, comment: cm})
-		}
-	}
-	return rows
+	return append(rows, row{kind: rowLine, file: idx, hunk: -1, a: -1, b: -1, old: old, new: new})
 }
 
 // key returns the identity of a row.
 func (w *window) key(r *row) rowKey {
 	switch r.kind {
-	case rowCommit, rowPull, rowSummary:
+	case rowCommit:
 		return rowKey{kind: r.kind}
 	case rowGroup:
 		return rowKey{kind: rowGroup, gap: r.gap}
 	}
 	f := w.files[r.file]
-	k := rowKey{kind: r.kind, file: f.Path, gap: r.gap, comment: r.comment, note: r.note}
-	if r.thread != nil {
-		k.thread = r.thread.RootID
-	}
+	k := rowKey{kind: r.kind, file: f.Path, gap: r.gap}
 	if r.kind == rowLine {
 		if r.hunk < 0 {
 			k.old, k.new = r.old, r.new

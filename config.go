@@ -11,42 +11,28 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/godiff/internal/agent"
 	"github.com/egoist/mygo"
 )
 
 // Settings are the user's preferences, in ~/.godiff/godiff.jsonc as
 // codiff keeps its own in ~/.codiff/codiff.jsonc.
 type Settings struct {
-	CodeFontFamily      string `json:"codeFontFamily"`
-	CodeFontSize        int    `json:"codeFontSize"`
-	CopyCommentsOnClose bool   `json:"copyCommentsOnClose"`
-	DiffStyle           string `json:"diffStyle"` // split or unified
-	EditorCommand       string `json:"editorCommand"`
-	// GithubToken reads and reviews pull requests; empty, the token of
-	// the GitHub CLI is used.
-	GithubToken string `json:"githubToken"`
-	// AIAgent reviews changes: claude, codex, opencode or pi, or empty for
-	// the first installed. AIModel is the model it uses, of any of its
-	// providers, as the AI Review card chooses it; empty for its own
-	// default, which for OpenCode is the one its own interface starts
-	// with.
-	AIAgent              string `json:"aiAgent"`
-	AIModel              string `json:"aiModel"`
-	ReviewCommentsPrefix string `json:"reviewCommentsPrefix"`
-	SidebarPosition      string `json:"sidebarPosition"` // left or right
-	ShowWhitespace       bool   `json:"showWhitespace"`
-	Theme                string `json:"theme"` // system, light or dark
-	WordWrap             bool   `json:"wordWrap"`
+	CodeFontFamily  string `json:"codeFontFamily"`
+	CodeFontSize    int    `json:"codeFontSize"`
+	DiffStyle       string `json:"diffStyle"` // split or unified
+	EditorCommand   string `json:"editorCommand"`
+	SidebarPosition string `json:"sidebarPosition"` // left or right
+	ShowWhitespace  bool   `json:"showWhitespace"`
+	Theme           string `json:"theme"` // system, light or dark
+	WordWrap        bool   `json:"wordWrap"`
 }
 
 func defaultSettings() Settings {
 	return Settings{
-		CodeFontSize:         13,
-		DiffStyle:            "split",
-		ReviewCommentsPrefix: "# Address these Review Comments",
-		SidebarPosition:      "left",
-		Theme:                "system",
+		CodeFontSize:    13,
+		DiffStyle:       "split",
+		SidebarPosition: "left",
+		Theme:           "system",
 	}
 }
 
@@ -66,14 +52,6 @@ func (s *Settings) normalize() {
 	}
 	if s.Theme != "system" && s.Theme != "light" && s.Theme != "dark" {
 		s.Theme = d.Theme
-	}
-	if s.ReviewCommentsPrefix == "" {
-		s.ReviewCommentsPrefix = d.ReviewCommentsPrefix
-	}
-	s.GithubToken = strings.TrimSpace(s.GithubToken)
-	s.AIModel = strings.TrimSpace(s.AIModel)
-	if _, ok := agent.ByName(s.AIAgent); !ok {
-		s.AIAgent = ""
 	}
 }
 

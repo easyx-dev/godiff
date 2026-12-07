@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,7 +20,7 @@ func (w *window) view(c *ui.Context) {
 			if since := start.Sub(w.switchedAt); since < 3*time.Second {
 				log.Printf("frame %v after the switch: view %v (files %d, rows %d, loading %v)", since, d, len(w.files), len(w.rows), w.loading)
 			} else if d > 4*time.Millisecond {
-				log.Printf("slow view: %v (rows %d, comments %d)", d, len(w.rows), len(w.comments))
+				log.Printf("slow view: %v (rows %d)", d, len(w.rows))
 			}
 		}()
 	}
@@ -57,16 +56,6 @@ func (w *window) view(c *ui.Context) {
 	w.palette(c)
 	w.sourceDialog(c)
 	w.shortcutsHelp(c)
-	w.reviewDialog(c)
-	if w.discarding != nil {
-		open := true
-		if choice := ui.AlertDialog(c, &open, "Discard this review comment?", "Its text will be lost.", "Cancel", "Discard"); choice == 1 {
-			w.deleteComment(w.discarding)
-			w.discarding = nil
-		} else if !open {
-			w.discarding = nil
-		}
-	}
 	if !w.focusedOnce && reviewBuilt {
 		// The review takes the keys as the window opens.
 		w.focusedOnce = true
@@ -103,7 +92,7 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(13).Bold().SingleLine()
 			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		})
-		if w.branch != "" && w.source.kind != sourcePull {
+		if w.branch != "" {
 			chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip("Branch " + w.branch)
 		}
 		switch w.source.kind {
@@ -112,50 +101,15 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 			chip(c, pal, iconCommit, label, pal.ref).Font(w.codeFont()).Tooltip(w.source.ref)
 		case sourceBranch:
 			chip(c, pal, iconBranch, "Local + branch vs "+w.source.ref, pal.ref)
-		case sourcePull:
-			repo, n := w.source.pull()
-			tip := repo.String()
-			if w.pr != nil && w.pr.meta != nil {
-				tip = w.pr.meta.Title
-				chip(c, pal, iconPull, fmt.Sprintf("#%d", n), pal.ref).Tooltip(tip).Shrink(0)
-				chip(c, pal, iconBranch, w.pr.meta.Base.Ref+" ← "+w.pr.meta.Head.Ref, t.TextMuted).Tooltip(w.pr.meta.Base.Label + " ← " + w.pr.meta.Head.Label)
-			} else {
-				chip(c, pal, iconPull, fmt.Sprintf("#%d", n), pal.ref).Tooltip(tip).Shrink(0)
-			}
 		}
 		if w.loading && len(w.files) > 0 {
 			ui.Spinner(c).Label("Loading").Size(14, 14)
 		}
 		ui.Spacer(c)
 		if !w.commitOpen {
-			// Find, the comments, and the layout.
+			// Find, and the layout.
 			if iconButton(c, iconSearch, "Find in diffs (⌘F)").Clicked() {
 				w.finding = !w.finding
-			}
-			n := w.pendingComments()
-			copied := time.Since(w.copiedAt) < 2*time.Second
-			cb := ui.ButtonBase(c).Height(28).Padding(0, 8).Gap(5).Radius(7).TextColor(t.TextMuted).
-				Label("Copy review comments").Tooltip("Copy review comments as Markdown").Disabled(n == 0)
-			if n == 0 {
-				cb.Opacity(0.5)
-			}
-			if cb.Hovered() {
-				cb.Background(ui.RGBA(127, 127, 127, 0.13))
-			}
-			if cb.Clicked() {
-				w.copyComments()
-				c.After(2 * time.Second)
-			}
-			cb.Children(func() {
-				if copied {
-					ui.Icon(c, iconCheck).FontSize(15).TextColor(pal.viewed)
-				} else {
-					ui.Icon(c, iconComment).FontSize(15)
-				}
-				ui.Textf(c, "%d", n).Font(w.codeFont()).FontSize(11).FontWeight(700)
-			})
-			if w.source.kind == sourcePull {
-				w.reviewButton(c, pal)
 			}
 			w.groupControl(c, pal)
 			w.layoutControl(c, pal)
@@ -215,11 +169,7 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 		ui.Row(c).Justify(ui.Center).Padding(8, 12, 0).Children(func() {
 			ui.Row(c).Gap(6).Padding(5, 6, 5, 12).Radius(16).Background(pal.viewed.Alpha(0.1).Over(pal.codeBg)).
 				Border(1, pal.viewed.Alpha(0.2)).Children(func() {
-				what := "Local changes detected,"
-				if w.source.kind == sourcePull {
-					what = "New commits were pushed,"
-				}
-				ui.Text(c, what).FontSize(13).FontWeight(600).TextColor(pal.viewed.Mix(t.Text, 0.6))
+				ui.Text(c, "Local changes detected,").FontSize(13).FontWeight(600).TextColor(pal.viewed.Mix(t.Text, 0.6))
 				ref := ui.ButtonBase(c).FocusRing(true).Children(func() {
 					ui.Text(c, "refresh to see them.").FontSize(13).FontWeight(600).Underline().TextColor(pal.viewed.Mix(t.Text, 0.6))
 				})
@@ -267,16 +217,10 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 		w.commitMessage(c, pal).Margin(11, 12, 0)
 	}
 	switch {
-	case w.loadErr != nil && w.source.kind == sourcePull:
-		emptyPanel(c, pal, "Unable to open the pull request", errorText(w.loadErr), func() {
-			if ui.Button(c, "Try Again").Clicked() {
-				w.load()
-			}
-		})
 	case w.loadErr != nil:
 		emptyPanel(c, pal, "Unable to read repository", errorText(w.loadErr), nil)
 	case slow:
-		thinking(c, w.loadStatus)
+		thinking(c)
 	case waiting && len(w.files) == 0:
 		ui.Box(c).Grow(1)
 	case len(w.files) == 0:
@@ -286,8 +230,6 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 			title, detail = "No changes in commit", shortHash(w.source.ref)
 		case sourceBranch:
 			title, detail = "No changes", w.source.ref
-		case sourcePull:
-			title, detail = "No changes in pull request", w.source.ref
 		}
 		emptyPanel(c, pal, title, detail, func() {
 			if w.source.kind == sourceWorkingTree && len(w.history) > 0 {
@@ -358,15 +300,11 @@ func emptyPanel(c *ui.Context, pal *palette, title, detail string, actions func(
 // thinkingDelay is how long a load goes before the window says so.
 const thinkingDelay = 200 * time.Millisecond
 
-// thinking shows that the changes are loading, and what the load does
-// when it says.
-func thinking(c *ui.Context, status string) {
+// thinking shows that the changes are loading.
+func thinking(c *ui.Context) {
 	t := c.Theme()
-	if status == "" {
-		status = "Thinking…"
-	}
 	ui.Column(c).Grow(1).Center().Children(func() {
-		label := ui.Text(c, status).Italic().FontSize(13).Font("SF Mono, Menlo, monospace").TextColor(t.TextMuted)
+		label := ui.Text(c, "Thinking…").Italic().FontSize(13).Font("SF Mono, Menlo, monospace").TextColor(t.TextMuted)
 		label.Opacity(0.5 + 0.5*label.Loop("pulse", 1600*time.Millisecond, ui.Bounce(ui.EaseInOut)))
 	})
 }
@@ -381,7 +319,7 @@ func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
 	// had the focus in the last frame.
 	typing := w.typing
 	w.typing = false
-	if w.commitOpen || w.paletteOpen || w.dialogOpen || w.help || typing || !reviewBuilt || (w.pr != nil && w.pr.submitOpen) {
+	if w.commitOpen || w.paletteOpen || w.dialogOpen || w.help || typing || !reviewBuilt {
 		return
 	}
 	if c.Shortcut(0, ui.KeyJ) || c.Shortcut(ui.Ctrl, ui.KeyDown) {
@@ -390,17 +328,8 @@ func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
 	if c.Shortcut(0, ui.KeyK) || c.Shortcut(ui.Ctrl, ui.KeyUp) {
 		w.nextHunk(-1)
 	}
-	if w.list.Shortcut(c, 0, ui.KeyEnter) || (w.selHunk >= 0 && c.Shortcut(0, ui.KeyEnter)) {
-		w.commentOnSelection()
-	}
-	if c.Shortcut(0, ui.KeyN) {
-		w.nextNote(1)
-	}
-	if c.Shortcut(ui.Shift, ui.KeyN) {
-		w.nextNote(-1)
-	}
-	if (w.selHunk >= 0 || w.noteSel != nil) && c.Shortcut(0, ui.KeyEscape) {
-		w.selFile, w.selHunk, w.noteSel = -1, -1, nil
+	if w.selHunk >= 0 && c.Shortcut(0, ui.KeyEscape) {
+		w.selFile, w.selHunk = -1, -1
 	}
 	if c.Shortcut(ui.Alt, ui.KeyZ) {
 		toggleWrap()

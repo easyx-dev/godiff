@@ -20,39 +20,16 @@ dark mode, menus and vibrancy.
 - **Viewed files**: marking a file viewed collapses it, and it opens again
   once it changes. Generated files (lockfiles, `*.min.js`,
   `linguist-generated`, …) and dependency folders start collapsed.
-- **Review comments**: click a line, or press <kbd>J</kbd>/<kbd>K</kbd> to
-  choose a hunk and <kbd>Enter</kbd>, then copy every comment as Markdown,
-  with the diff around it, for an agent or a colleague.
 - **Commit** the files you choose, with a subject and a summary, from the
   sidebar's Commit button. Other staged work stays staged.
 - **History**: browse commits and review any of them, or compare the work
   tree with a branch.
-- **Pull requests**, after [pulls.review](https://github.com/antfu/pulls.review):
-  list the open pull requests of the repository's GitHub remote
-  (<kbd>⌘3</kbd>) and review any of them, open or not. Godiff fetches its
-  commits into your clone, so it reads as local changes do: highlighted,
-  expandable, with pictures. Its files group by kind (code, tests, docs,
-  config, dependencies, generated), each group with how much of it you
-  viewed; review threads show under their lines, to reply to and resolve;
-  comments go out alone or into your review, which you submit as a comment,
-  an approval or a request for changes. A banner says when new commits are
-  pushed.
-- **AI review**: a coding agent installed on your machine — Claude Code,
-  Codex, OpenCode or Pi — reviews the changes, a pull request's or your
-  own: it summarizes them, groups the files by intent, and notes the lines
-  that deserve attention, marking what needs care. It runs read-only, with
-  the agent's own sign-in, and its review is kept until you ask for
-  another. Choose the agent and the model in the review's card, among
-  those the agent lists, of any of its providers; by default OpenCode
-  reviews with the model it starts with itself. The card lists the notes,
-  and the file tree marks the files with some: click one, or press
-  <kbd>N</kbd> and <kbd>⇧N</kbd>, to go from note to note.
 - **Find in diffs** (<kbd>⌘F</kbd>), a **file filter** (<kbd>⌘P</kbd>) and a
   **command bar** (<kbd>⌘K</kbd>).
 - Image previews of changed pictures, a file tree with change counts and
   status letters, and a banner when the work tree changes.
-- Sidebar navigation selects files, directories, commits and pull requests
-  on pointer press, showing the new selection as the sidebar takes focus.
+- Sidebar navigation selects files, directories and commits on pointer
+  press, showing the new selection as the sidebar takes focus.
   Directory disclosure and button actions activate on release.
 - **File icons** of each kind of file, in its color, as codiff's file tree
   draws them: the icons of [@pierre/trees](https://www.npmjs.com/package/@pierre/trees).
@@ -60,16 +37,13 @@ dark mode, menus and vibrancy.
 ## Usage
 
 ```sh
-go run . [<commit> | <branch> | <pull request>] [<path>]
+go run . [<commit> | <branch>] [<path>]
 ```
 
 - `godiff` reviews the uncommitted changes of the repository you are in.
 - `godiff HEAD~1` reviews a commit, against its first parent.
 - `godiff main` compares the work tree, committed or not, with where it
   branched off `main`.
-- `godiff --pr 123`, `godiff owner/repo#123` or `godiff
-  https://github.com/owner/repo/pull/123` reviews a pull request of the
-  repository's GitHub remote (`upstream`, else `origin`).
 - `godiff ../other-repo` opens another repository.
 
 Every repository opens in a window of its own. **Godiff → Install Command Line
@@ -85,12 +59,9 @@ last, and **File → Open Recent** lists the ten opened lately.
 | <kbd>⌘P</kbd> | Filter files |
 | <kbd>⌘F</kbd> | Find in diffs |
 | <kbd>J</kbd> / <kbd>K</kbd> | Next / previous hunk |
-| <kbd>N</kbd> / <kbd>⇧N</kbd> | Next / previous AI note |
-| <kbd>Enter</kbd> | Comment on the hunk chosen |
-| <kbd>⌘↩</kbd> | Add the comment; commit, in the commit view |
+| <kbd>⌘↩</kbd> | Commit, in the commit view |
 | <kbd>⌘⇧B</kbd> | Toggle the sidebar |
-| <kbd>⌘1</kbd> / <kbd>⌘2</kbd> / <kbd>⌘3</kbd> | Files / History / Pull requests |
-| <kbd>⌘⇧I</kbd> | Review with AI |
+| <kbd>⌘1</kbd> / <kbd>⌘2</kbd> | Files / History |
 | <kbd>⌥Z</kbd> | Toggle word wrap |
 | <kbd>⌘⇧O</kbd> | Open the file in your editor |
 | <kbd>⌘R</kbd> | Refresh the changes |
@@ -107,13 +78,8 @@ with codiff's names, and apply to open windows as the file changes:
   "settings": {
     "codeFontFamily": "",          // e.g. "JetBrains Mono"; empty is SF Mono
     "codeFontSize": 13,
-    "copyCommentsOnClose": false,
     "diffStyle": "split",          // or "unified"
     "editorCommand": "",           // e.g. "zed {file}:{line}"
-    "githubToken": "",             // empty uses the GitHub CLI's (gh auth login)
-    "aiAgent": "",                 // claude, codex, opencode or pi; empty is the first installed
-    "aiModel": "",                 // e.g. "sonnet" or "deepseek/deepseek-flash"; empty is the agent's default
-    "reviewCommentsPrefix": "# Address these Review Comments",
     "sidebarPosition": "left",     // or "right"
     "showWhitespace": false,
     "theme": "system",             // or "light", "dark"
@@ -124,10 +90,6 @@ with codiff's names, and apply to open windows as the file changes:
 
 Files open in `$GODIFF_EDITOR` or `editorCommand` (`{file}`, `{line}` and
 `{repo}` are replaced), else VS Code, else the app the system opens them with.
-
-Pull requests need no token to be read when they are public; to comment
-and review, or to read private ones, sign in with the GitHub CLI (`gh auth
-login`), or set `githubToken` or `$GH_TOKEN`.
 
 ## Development
 
@@ -155,11 +117,10 @@ The code is in a few parts:
 - `internal/highlight`: syntax highlighting with Chroma.
 - The `main` package: the window and its views (`view.go`, `sidebar.go`,
   `diffview.go`, `commit.go`, `palette.go`), the rows of the diff surface
-  (`rows.go`), comments, find, settings and menus.
+  (`rows.go`), find, settings and menus.
 
 ## Not (yet) carried over from codiff
 
-LLM walkthroughs, GitHub and GitLab pull request review, Markdown previews,
-editing files in place, definition lookup, `a..b` ranges, and separate cards
-for the staged and unstaged parts of a file (Godiff shows a file's changes
-against `HEAD` as one).
+Markdown previews, editing files in place, definition lookup, `a..b` ranges,
+and separate cards for the staged and unstaged parts of a file (Godiff shows
+a file's changes against `HEAD` as one).

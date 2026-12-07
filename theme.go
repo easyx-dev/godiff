@@ -34,7 +34,6 @@ type palette struct {
 	selected   ui.Color // lines chosen with j and k
 	viewed     ui.Color
 	ref        ui.Color // commit hashes and generated files
-	muted      ui.Color
 	syntax     [highlight.NumClasses]ui.Color
 }
 
@@ -66,7 +65,6 @@ var (
 		selected:   ui.RGBA(61, 135, 245, 0.13),
 		viewed:     ui.RGB(31, 122, 68),
 		ref:        ui.Hex("#c56e0e"),
-		muted:      ui.RGBA(17, 17, 17, 0.48),
 	}
 	darkPalette = palette{
 		appBg:      ui.Hex("#141414"),
@@ -95,7 +93,6 @@ var (
 		selected:   ui.RGBA(90, 150, 255, 0.12),
 		viewed:     ui.RGB(111, 208, 148),
 		ref:        ui.Hex("#eb9a3d"),
-		muted:      ui.RGBA(230, 230, 230, 0.48),
 	}
 )
 

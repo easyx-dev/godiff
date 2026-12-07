@@ -16,7 +16,6 @@ import (
 
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/git"
-	"github.com/egoist/godiff/internal/github"
 	"github.com/egoist/godiff/internal/highlight"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -29,12 +28,11 @@ const (
 	sourceWorkingTree sourceKind = iota // uncommitted changes
 	sourceCommit                        // a commit, against its first parent
 	sourceBranch                        // the work tree since it branched from a branch
-	sourcePull                          // a pull request on GitHub, since it branched
 )
 
 type source struct {
 	kind sourceKind
-	ref  string // the commit, the branch, or the pull request as owner/repo#123
+	ref  string // the commit, or the branch
 }
 
 // historyPage is how many commits the History tab loads at a time: git
@@ -42,11 +40,10 @@ type source struct {
 // in view.
 const historyPage = 200
 
-// session is the review of one source, kept while the window shows
-// another.
+// session is what a source remembers while the window shows another: the
+// files viewed.
 type session struct {
-	comments []*comment
-	viewed   map[string]string
+	viewed map[string]string
 }
 
 // window is a window reviewing a repository.
@@ -60,7 +57,7 @@ type window struct {
 	branch     string
 	files      []*fileState
 	commit     *git.Commit // the commit reviewed, for sourceCommit
-	base       string      // the merge base, for sourceBranch and sourcePull
+	base       string      // the merge base, for sourceBranch
 	loading    bool
 	loadedOnce bool
 	loadErr    error
@@ -69,8 +66,6 @@ type window struct {
 	// loadStart is when the load started.
 	loadStart time.Time
 	viewed    map[string]string
-	// loadStatus says what a slow load does, as fetching a pull request.
-	loadStatus string
 
 	// The sidebar.
 	sidebarShown bool
@@ -128,41 +123,14 @@ type window struct {
 	matchesFor  string
 	fileMatches map[int]bool
 
-	// The reviews of the other sources.
+	// What the other sources remember, kept while the window shows one.
 	sessions map[source]*session
 
-	// GitHub: the repository's remote there, its open pull requests, and
-	// the pull requests reviewed, the one shown in pr.
-	gh           ghRemote
-	pulls        []github.Summary
-	pullsLoaded  bool
-	pullsLoading bool
-	pullsErr     error
-	pullsList    ui.ListState
-	pullsFilter  string
-	pr           *pullState
-	prs          map[source]*pullState
-
-	// The groups of the files: by kind, or as an agent's review has them.
+	// The groups of the files: by kind.
 	groupPref groupMode
 	groups    []fileGroup
-	// notes are the notes of the agent's review, by path, and noteSel the
-	// one gone to last.
-	notes   map[string][]*aiNote
-	noteSel *aiNote
 	// regroupPending groups the files again as the next frame starts.
 	regroupPending bool
-	// placed are the threads and notes the rows show under their lines,
-	// as the rows are built: the others show at the end of their files.
-	placed map[any]bool
-	// The agents' reviews, by source.
-	analyses map[source]*analysisState
-	// Review comments, the one asked about discarding, and the git user.
-	comments   []*comment
-	discarding *comment
-	user       string
-	copied     string
-	copiedAt   time.Time
 
 	// Committing.
 	commitOpen     bool
@@ -215,13 +183,6 @@ func openWindow(dir string, src source) error {
 		}
 		src.ref = hash
 	}
-	if src.kind == sourcePull {
-		ref, err := resolvePull(repo, src.ref)
-		if err != nil {
-			return err
-		}
-		src.ref = ref
-	}
 	// A repository already open comes to the front.
 	windowsMu.Lock()
 	for _, w := range windows {
@@ -251,11 +212,6 @@ func openWindow(dir string, src source) error {
 	windows = append(windows, w)
 	windowsMu.Unlock()
 	stop := make(chan struct{})
-	w.win.OnClose(func(*mygo.CloseEvent) {
-		if w.settings.CopyCommentsOnClose && len(w.comments) > 0 {
-			mygo.Clipboard.WriteText(w.commentsMarkdown())
-		}
-	})
 	offSettings := cfg.OnChange(func(s Settings) { w.win.Update(func() { w.applySettings(s) }) })
 	w.win.OnClosed(func() {
 		close(stop)
@@ -273,7 +229,6 @@ func openWindow(dir string, src source) error {
 	go noteRecent(repo.Root)
 	w.load()
 	w.loadHistory()
-	w.loadUser()
 	go w.watch(stop)
 	w.captureIfAsked()
 	return nil
@@ -299,14 +254,7 @@ func newWindow(repo *git.Repo, src source) *window {
 		fileMatches:  map[int]bool{},
 		selFile:      -1,
 		selHunk:      -1,
-		prs:          map[source]*pullState{},
-		analyses:     map[source]*analysisState{},
 	}
-	w.gh, _ = findGitHubRemote(repo, github.Repo{})
-	if src.kind == sourcePull {
-		w.pr = w.pullFor(src)
-	}
-	w.loadAnalysis(src)
 	w.dragWidth = w.sidebarWidth
 	w.list.Key = func(i int) any { return w.key(&w.rows[i]) }
 	w.list.Header = func(i int) bool { return w.rows[i].kind == rowHeader }
@@ -321,9 +269,6 @@ func windowTitle(root string, src source) string {
 		name += "/" + shortHash(src.ref)
 	case sourceBranch:
 		name += "/" + src.ref
-	case sourcePull:
-		_, n := src.pull()
-		name += fmt.Sprintf("/#%d", n)
 	}
 	return name + " · Godiff"
 }
@@ -430,15 +375,14 @@ func (w *window) setSource(src source) {
 // switchTo makes a source the one shown, its review in place of the
 // other's.
 func (w *window) switchTo(src source) {
-	// Each source keeps its review: the comments, and what was viewed of a
-	// commit.
+	// Each source keeps what was viewed of a commit.
 	if w.sessions == nil {
 		w.sessions = map[source]*session{}
 	}
-	w.sessions[w.source] = &session{comments: w.comments, viewed: w.viewed}
-	w.comments, w.viewed = nil, nil
+	w.sessions[w.source] = &session{viewed: w.viewed}
+	w.viewed = nil
 	if s := w.sessions[src]; s != nil {
-		w.comments, w.viewed = s.comments, s.viewed
+		w.viewed = s.viewed
 	}
 	if w.viewed == nil {
 		w.viewed = map[string]string{}
@@ -448,11 +392,6 @@ func (w *window) switchTo(src source) {
 	}
 	w.source = src
 	w.files, w.rows, w.commit, w.groups = nil, nil, nil, nil
-	w.pr = nil
-	if src.kind == sourcePull {
-		w.pr = w.pullFor(src)
-	}
-	w.loadAnalysis(src)
 	// The tree refers to the files by their index: it goes with them.
 	w.buildTree()
 	w.loadErr = nil
@@ -492,8 +431,6 @@ func (w *window) load() {
 	}
 	branch := w.branch
 	needBranch := src.kind != sourceCommit || branch == ""
-	remote := w.pullRemote(src)
-	w.loadStatus = ""
 	// Files unchanged since the last load keep their contents.
 	loadedFiles := map[string]bool{}
 	for _, f := range w.files {
@@ -506,7 +443,6 @@ func (w *window) load() {
 			files  []*diff.File
 			commit = known
 			base   string
-			pulled pulledRequest
 			err    error
 			wg     sync.WaitGroup
 		)
@@ -534,9 +470,6 @@ func (w *window) load() {
 		case sourceBranch:
 			sig = w.repo.StatusSignature()
 			files, base, err = w.repo.Compare(src.ref, opts)
-		case sourcePull:
-			pulled, err = w.fetchPull(gen, src, remote, opts)
-			files, base = pulled.files, pulled.mergeBase
 		}
 		wg.Wait()
 		// The revisions of the old and the new side; "" is the work tree.
@@ -553,8 +486,6 @@ func (w *window) load() {
 			newRev = src.ref
 		case sourceBranch:
 			oldRev = base
-		case sourcePull:
-			oldRev, newRev = base, pulled.head
 		}
 		var pre map[string]loaded
 		if err == nil && !w.stale(gen) {
@@ -574,14 +505,9 @@ func (w *window) load() {
 			}
 			w.loading = false
 			w.loadErr = err
-			w.loadStatus = ""
 			w.branch = branch
 			if err == nil {
 				w.commit = commit
-			}
-			if src.kind == sourcePull && err == nil {
-				w.pr.apply(pulled)
-				w.loadReviews()
 			}
 			w.base = base
 			if sig != "" {
@@ -594,7 +520,7 @@ func (w *window) load() {
 					l.apply()
 				}
 			}
-			if !w.loadedOnce && len(files) == 0 && src.kind != sourceCommit && src.kind != sourcePull {
+			if !w.loadedOnce && len(files) == 0 && src.kind != sourceCommit {
 				// Nothing to review: the history shows instead, and takes
 				// the keys in place of the review.
 				w.tab = 1
@@ -694,7 +620,16 @@ func (w *window) setFiles(files []*diff.File) {
 	}
 	w.files = next
 	w.regroup()
-	w.pruneComments()
+}
+
+// viewedKey is what the files viewed of a source are remembered by: the
+// repository's for its work tree and branches, none for commits, which
+// do not change.
+func viewedKey(root string, src source) string {
+	if src.kind == sourceCommit {
+		return ""
+	}
+	return root
 }
 
 // isViewed reports whether the user marked the file viewed, as it is now.
@@ -710,8 +645,8 @@ func (w *window) setViewed(f *fileState, viewed bool) {
 	} else {
 		delete(w.viewed, f.Path)
 	}
-	// Only the work tree's and pull requests' files are remembered:
-	// commits do not change.
+	// Only the work tree's and branches' files are remembered: commits
+	// do not change.
 	if key := viewedKey(w.repo.Root, w.source); key != "" {
 		go state.setViewed(key, f.Path, fp)
 	}
@@ -923,18 +858,6 @@ func highlightWorkers() int { return min(max(runtime.NumCPU()/4, 1), 2) }
 
 func (w *window) stale(gen int) bool { return w.genA.Load() != int64(gen) }
 
-// loadUser reads the name of the git user, which comments show, off the
-// main thread: running git takes a while.
-func (w *window) loadUser() {
-	w.background(func() {
-		name := strings.TrimSpace(w.repo.ConfigValue("user.name"))
-		if name == "" {
-			name = strings.TrimSpace(w.repo.ConfigValue("user.email"))
-		}
-		w.update(func() { w.user = name })
-	})
-}
-
 // loadHistory reads the commits of the History tab.
 func (w *window) loadHistory() {
 	limit := w.historyLimit
@@ -977,10 +900,6 @@ func (w *window) checkChanges() {
 	var sig string
 	var busy bool
 	mygo.RunOnMain(func() { src, sig, busy = w.source, w.signature, w.loading || w.changed })
-	if src.kind == sourcePull && !busy {
-		w.checkPull(src)
-		return
-	}
 	if busy || sig == "" || src.kind == sourceCommit {
 		return
 	}
@@ -993,14 +912,10 @@ func (w *window) checkChanges() {
 	}
 }
 
-// refresh loads the source again, and the history, and the pull
-// requests once listed.
+// refresh loads the source again, and the history.
 func (w *window) refresh() {
 	w.load()
 	w.loadHistory()
-	if w.pullsLoaded {
-		w.loadPulls()
-	}
 }
 
 // openInEditor opens a file of the repository in the user's editor, at a
@@ -1025,26 +940,6 @@ func abbreviateHome(p string) string {
 		return "~" + p[len(home):]
 	}
 	return p
-}
-
-// shortPath abbreviates the directories of a path to their first letter,
-// as fish does: ~/P/fate.
-func shortPath(p string) string {
-	p = abbreviateHome(p)
-	parts := strings.Split(p, "/")
-	for i := 1; i < len(parts)-1; i++ {
-		part := parts[i]
-		if part == "" || part == "~" {
-			continue
-		}
-		n := 1
-		if strings.HasPrefix(part, ".") && len(part) > 1 {
-			n = 2
-		}
-		r := []rune(part)
-		parts[i] = string(r[:min(n, len(r))])
-	}
-	return strings.Join(parts, "/")
 }
 
 // errorText is the text of an error for the window.

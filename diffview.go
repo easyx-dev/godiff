@@ -117,22 +117,12 @@ func (w *window) diffRow(c *ui.Context, pal *palette, i int, focused bool) {
 	case rowCommit:
 		w.commitMessage(c, pal).Margin(12, 0, 0)
 		return
-	case rowPull:
-		w.pullHeader(c, pal).Margin(12, 0, 0)
-		return
-	case rowSummary:
-		w.summaryCard(c, pal).Margin(12, 0, 0)
-		return
 	case rowGroup:
 		w.groupRow(c, pal, int(r.gap))
 		return
 	}
 	f := w.files[r.file]
 	switch r.kind {
-	case rowThread:
-		w.threadRow(c, pal, f, r.thread)
-	case rowAINote:
-		w.noteRow(c, pal, r.note)
 	case rowHeader:
 		w.fileHeader(c, pal, int(r.file), f, focused)
 	case rowNote:
@@ -145,8 +135,6 @@ func (w *window) diffRow(c *ui.Context, pal *palette, i int, focused bool) {
 		w.imageRow(c, pal, f)
 	case rowLine:
 		w.lineRow(c, pal, f, r)
-	case rowComment:
-		w.commentRow(c, pal, f, r.comment)
 	case rowEnd:
 		if f.collapsed && !w.forceOpen(int(r.file)) {
 			ui.Box(c).Height(0)
@@ -269,13 +257,6 @@ func (w *window) fileHeader(c *ui.Context, pal *palette, idx int, f *fileState, 
 		if f.Generated {
 			ui.Text(c, "Generated").FontSize(11).FontWeight(600).Padding(4, 9).Radius(14).
 				Background(pal.ref.Alpha(0.15)).TextColor(pal.ref).Shrink(0)
-		}
-		if n := w.openThreads(f.Path); n > 0 {
-			ui.Row(c).Gap(4).Padding(4, 9).Radius(14).Background(pal.pill).TextColor(t.TextMuted).Shrink(0).
-				Tooltip(plural(n, "unresolved thread")).Children(func() {
-				ui.Icon(c, iconComment).FontSize(12)
-				ui.Text(c, itoa(n)).Font(w.codeFont()).FontSize(12).FontWeight(600)
-			})
 		}
 		w.viewedButton(c, pal, f, viewed)
 	})
@@ -556,13 +537,7 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		cell.Background(blend(bg, pal.hover.Alpha(0.5)))
 		gutterBg = blend(gutterBg, pal.hover.Alpha(0.5))
 	}
-	if cell.Clicked() {
-		w.addComment(f.Path, sd, s.num, s.num)
-	}
 	cell.ContextMenu(func(m *ui.Menu) {
-		if m.Item(fmt.Sprintf("Comment on Line %d", s.num)).Chosen() {
-			w.addComment(f.Path, sd, s.num, s.num)
-		}
 		if m.Item("Copy Line").Chosen() {
 			c.WriteClipboard(s.text)
 		}
@@ -587,7 +562,6 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 			ui.Text(c, txt).Font(w.codeFont()).FontSize(w.codeSize()-1).FixedLineHeight(lh).TextColor(numColor).
 				Width(width).TextAlign(ui.End).Padding(0, 8, 0, 0).Shrink(0)
 		}
-		hovered := cell.Hovered()
 		ui.Row(c).Shrink(0).AlignItems(ui.Start).Background(gutterBg).Children(func() {
 			ui.Box(c).Width(4).AlignSelf(ui.Stretch).Background(bar)
 			if unified {
@@ -604,22 +578,6 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 			}
 		})
 		spans := w.lineSpans(f, s, sd, pal, wordColor)
-		// The button commenting on the line, at the edge of the numbers
-		// while the pointer is over the line; always built, so that the
-		// elements after it keep their state.
-		numbers := gutter
-		if unified {
-			numbers = 2*gutter - 4
-		}
-		plus := ui.ButtonBase(c).Absolute().Top((lh-18)/2).Left(numbers-9).Size(18, 18).Radius(5).Center().
-			Background(c.Theme().Accent).TextColor(c.Theme().AccentText).Label("Comment").Tooltip("Comment on this line").FocusRing(false)
-		if !hovered {
-			plus.Opacity(0)
-		}
-		plus.Children(func() { ui.Icon(c, iconPlus).FontSize(13) })
-		if plus.Clicked() {
-			w.addComment(f.Path, sd, s.num, s.num)
-		}
 		// The margin keeps the clipped code clear of the line numbers.
 		code := ui.Box(c).Grow(1).Basis(0).MinWidth(0).ClipX().Margin(0, 10)
 		code.Children(func() {
@@ -666,70 +624,6 @@ func (w *window) lineSpans(f *fileState, s lineSide, sd side, pal *palette, word
 
 // blend lays a translucent color over another.
 func blend(base, over ui.Color) ui.Color { return over.Over(base) }
-
-// commentRow shows a comment, under the line it is on.
-func (w *window) commentRow(c *ui.Context, pal *palette, f *fileState, cm *comment) {
-	t := c.Theme()
-	w.card(c, pal).Padding(8, 16).Gap(10).AlignItems(ui.Start).Children(func() {
-		ui.Avatar(c, w.userName(), nil).Size(28, 28).Shrink(0)
-		box := ui.Column(c).Grow(1).MinWidth(0).Radius(12).Border(1, pal.cardBorder).Background(pal.headerBg).Clip()
-		box.Children(func() {
-			ui.Row(c).Height(32).Padding(0, 4, 0, 10).Gap(8).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
-				ui.Text(c, w.userName()).FontSize(12).Bold()
-				ui.Text(c, cm.label()).FontSize(11).TextColor(t.TextMuted)
-				ui.Spacer(c)
-				if iconButton(c, iconClose, "Delete comment").Size(24, 24).Clicked() {
-					w.deleteComment(cm)
-				}
-			})
-			area := ui.TextAreaBase(c, &cm.text).Placeholder("Write a review comment…").MinHeight(64).Padding(8, 10).
-				FontSize(13).Label("Review comment")
-			if cm.focus {
-				area.Focus()
-				cm.focus = false
-			}
-			if area.Shortcut(ui.Cmd, ui.KeyEnter) {
-				if w.source.kind == sourcePull && w.pr.canWrite() {
-					w.postComment(cm, true)
-				} else {
-					w.focusList = true
-				}
-			}
-			if area.Shortcut(0, ui.KeyEscape) {
-				if cm.pending() {
-					w.discarding = cm
-				} else {
-					w.deleteComment(cm)
-					w.focusList = true
-				}
-			}
-			focused := area.Focused()
-			if focused {
-				w.typing = true
-			}
-			if cm.wasFocused && !focused && !cm.pending() {
-				// An empty comment the user left goes.
-				w.deleteComment(cm)
-			}
-			cm.wasFocused = focused
-			if focused {
-				box.Border(1, t.Accent.Alpha(0.6))
-			}
-			if w.source.kind == sourcePull {
-				w.prCommentActions(c, pal, cm)
-			}
-		})
-	})
-}
-
-// userName is the name of the git user, for comments, which loadUser
-// reads as the window opens.
-func (w *window) userName() string {
-	if w.user == "" {
-		return "Git user"
-	}
-	return w.user
-}
 
 // imageRow shows a changed picture: the old one and the new one, side by
 // side, on a checkerboard for their transparency.
