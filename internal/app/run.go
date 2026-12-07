@@ -52,6 +52,7 @@ func showWelcome(err error) {
 		TitleBarStyle: mygo.TitleBarHiddenInset,
 		Content:       ui.View(v.view),
 	})
+	setWindowIcon(welcomeWin)
 }
 
 func closeWelcome() {
@@ -126,7 +127,12 @@ func Main() {
 		mygo.RunOnMain(func() {
 			syncMenu(s)
 			applyTheme(s)
+			applyLanguage(s)
 		})
+	})
+	mygo.App.OnLocaleChanged(func(string) {
+		// Menus the app labelled say the language it now shows.
+		mygo.RunOnMain(func() { mygo.App.SetMenu(buildMenu()) })
 	})
 	mygo.App.OnWindowAllClosed(func() {
 		if runtime.GOOS != "darwin" {
@@ -165,6 +171,13 @@ func Main() {
 		if debugFrames {
 			go watchMainThread()
 		}
+		// The Dock shows the icon of a bundle, or the terminal's under go
+		// run and mygo dev: give it the app's.
+		if runtime.GOOS == "darwin" {
+			setDockIcon()
+		}
+		// The app shows its language, before its first window opens.
+		applyLanguage(cfg.Get())
 		cfg.Watch()
 		go func() {
 			open(req, fromUser)

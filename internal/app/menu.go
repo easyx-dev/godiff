@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/godiff/internal/cli"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo"
 )
 
@@ -38,10 +39,11 @@ func buildMenu() *mygo.Menu {
 	}
 	appMenu = mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleAbout},
+			{Label: locales.AboutTitle(), Click: func(*mygo.MenuItem, *mygo.Window) { showAbout() }},
 			mygo.Separator(),
-			{Label: "Open Config File…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},
-			{Label: "Install Command Line Tool…", Hidden: runtime.GOOS == "windows", Click: func(*mygo.MenuItem, *mygo.Window) { cli.Install() }},
+			{Label: locales.AppSettings(), Accelerator: "CmdOrCtrl+,", Click: inWindow(func(w *window) { w.openSettings() })},
+			{Label: locales.AppConfigFile(), Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},
+			{Label: locales.AppInstallCLI(), Hidden: runtime.GOOS == "windows", Click: func(*mygo.MenuItem, *mygo.Window) { cli.Install() }},
 			mygo.Separator(),
 			{Role: mygo.RoleServices},
 			mygo.Separator(),
@@ -51,23 +53,23 @@ func buildMenu() *mygo.Menu {
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
 		}},
-		{Label: "File", Submenu: []*mygo.MenuItem{
-			{Label: "Open Folder…", Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { openFolder() }},
-			{Label: "Open Recent", Submenu: recentMenuItems()},
-			{Label: "Open Commit…", Accelerator: "CmdOrCtrl+Shift+C", Click: inWindow(func(w *window) { w.openDialog(dialogCommit) })},
-			{Label: "Open Branch…", Click: inWindow(func(w *window) { w.openDialog(dialogBranch) })},
+		{Label: locales.MenuFile(), Submenu: []*mygo.MenuItem{
+			{Label: locales.FileOpenFolder(), Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { openFolder() }},
+			{Label: locales.FileOpenRecent(), Submenu: recentMenuItems()},
+			{Label: locales.FileOpenCommit(), Accelerator: "CmdOrCtrl+Shift+C", Click: inWindow(func(w *window) { w.openDialog(dialogCommit) })},
+			{Label: locales.FileOpenBranch(), Click: inWindow(func(w *window) { w.openDialog(dialogBranch) })},
 			mygo.Separator(),
-			{Label: "Commit…", Accelerator: "CmdOrCtrl+Shift+Enter", Click: inWindow(func(w *window) {
+			{Label: locales.FileCommit(), Accelerator: "CmdOrCtrl+Shift+Enter", Click: inWindow(func(w *window) {
 				if w.source.kind == sourceWorkingTree && !w.commitOpen && len(w.files) > 0 {
 					w.toggleCommit()
 				}
 			})},
 			mygo.Separator(),
-			{Label: "Open File in Editor", Accelerator: "CmdOrCtrl+Shift+O", Click: inWindow(func(w *window) { w.openCurrent() })},
+			{Label: locales.FileOpenInEditor(), Accelerator: "CmdOrCtrl+Shift+O", Click: inWindow(func(w *window) { w.openCurrent() })},
 			mygo.Separator(),
 			{Role: mygo.RoleClose},
 		}},
-		{Label: "Edit", Submenu: []*mygo.MenuItem{
+		{Label: locales.MenuEdit(), Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleUndo},
 			{Role: mygo.RoleRedo},
 			mygo.Separator(),
@@ -76,54 +78,54 @@ func buildMenu() *mygo.Menu {
 			{Role: mygo.RolePaste},
 			{Role: mygo.RoleSelectAll},
 			mygo.Separator(),
-			{Label: "Find in Diffs", Accelerator: "CmdOrCtrl+F", Click: inWindow(func(w *window) { w.finding = true })},
-			{Label: "Filter Files", Accelerator: "CmdOrCtrl+P", Click: inWindow(func(w *window) { w.focusFilter() })},
+			{Label: locales.EditFindInDiffs(), Accelerator: "CmdOrCtrl+F", Click: inWindow(func(w *window) { w.finding = true })},
+			{Label: locales.EditFilterFiles(), Accelerator: "CmdOrCtrl+P", Click: inWindow(func(w *window) { w.focusFilter() })},
 		}},
-		{Label: "View", Submenu: []*mygo.MenuItem{
-			{Label: "Command Bar…", Accelerator: "CmdOrCtrl+K", Click: inWindow(func(w *window) { w.paletteOpen = !w.paletteOpen })},
-			{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+Shift+B", Click: inWindow(func(w *window) { w.toggleSidebar() })},
-			{Label: "Files", Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 0, true })},
-			{Label: "History", Accelerator: "CmdOrCtrl+2", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 1, true })},
+		{Label: locales.MenuView(), Submenu: []*mygo.MenuItem{
+			{Label: locales.ViewCommandBar(), Accelerator: "CmdOrCtrl+K", Click: inWindow(func(w *window) { w.paletteOpen = !w.paletteOpen })},
+			{Label: locales.ViewToggleSidebar(), Accelerator: "CmdOrCtrl+Shift+B", Click: inWindow(func(w *window) { w.toggleSidebar() })},
+			{Label: locales.ViewFiles(), Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 0, true })},
+			{Label: locales.ViewHistory(), Accelerator: "CmdOrCtrl+2", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 1, true })},
 			mygo.Separator(),
-			{Label: "Group Files", Submenu: []*mygo.MenuItem{
-				{Label: "Not at All", Click: inWindow(func(w *window) { w.setGrouping(groupNone) })},
-				{Label: "By Kind", Click: inWindow(func(w *window) { w.setGrouping(groupKind) })},
+			{Label: locales.ViewGroupFiles(), Submenu: []*mygo.MenuItem{
+				{Label: locales.GroupNotAtAll(), Click: inWindow(func(w *window) { w.setGrouping(groupNone) })},
+				{Label: locales.GroupByKind(), Click: inWindow(func(w *window) { w.setGrouping(groupKind) })},
 			}},
 			mygo.Separator(),
-			{Label: "Diff", Submenu: []*mygo.MenuItem{
-				{ID: "split", Label: "Split", Type: mygo.MenuItemRadio, Checked: s.DiffStyle == "split", Click: func(*mygo.MenuItem, *mygo.Window) {
+			{Label: locales.ViewDiff(), Submenu: []*mygo.MenuItem{
+				{ID: "split", Label: locales.DiffSplit(), Type: mygo.MenuItemRadio, Checked: s.DiffStyle == "split", Click: func(*mygo.MenuItem, *mygo.Window) {
 					cfg.Update(func(s *Settings) { s.DiffStyle = "split" })
 				}},
-				{ID: "unified", Label: "Unified", Type: mygo.MenuItemRadio, Checked: s.DiffStyle == "unified", Click: func(*mygo.MenuItem, *mygo.Window) {
+				{ID: "unified", Label: locales.DiffUnified(), Type: mygo.MenuItemRadio, Checked: s.DiffStyle == "unified", Click: func(*mygo.MenuItem, *mygo.Window) {
 					cfg.Update(func(s *Settings) { s.DiffStyle = "unified" })
 				}},
 				mygo.Separator(),
-				{ID: "wrap", Label: "Word Wrap", Type: mygo.MenuItemCheckbox, Checked: s.WordWrap, Click: func(*mygo.MenuItem, *mygo.Window) { toggleWrap() }},
-				{ID: "whitespace", Label: "Show Whitespace", Type: mygo.MenuItemCheckbox, Checked: s.ShowWhitespace, Click: func(*mygo.MenuItem, *mygo.Window) {
+				{ID: "wrap", Label: locales.DiffWordWrap(), Type: mygo.MenuItemCheckbox, Checked: s.WordWrap, Click: func(*mygo.MenuItem, *mygo.Window) { toggleWrap() }},
+				{ID: "whitespace", Label: locales.DiffShowWhitespace(), Type: mygo.MenuItemCheckbox, Checked: s.ShowWhitespace, Click: func(*mygo.MenuItem, *mygo.Window) {
 					cfg.Update(func(s *Settings) { s.ShowWhitespace = !s.ShowWhitespace })
 				}},
 				mygo.Separator(),
-				{Label: "Collapse All Files", Click: inWindow(func(w *window) { w.setAllCollapsed(true) })},
-				{Label: "Expand All Files", Click: inWindow(func(w *window) { w.setAllCollapsed(false) })},
+				{Label: locales.DiffCollapseAll(), Click: inWindow(func(w *window) { w.setAllCollapsed(true) })},
+				{Label: locales.DiffExpandAll(), Click: inWindow(func(w *window) { w.setAllCollapsed(false) })},
 			}},
-			{Label: "Font Size", Submenu: []*mygo.MenuItem{
-				{Label: "Bigger", Accelerator: "CmdOrCtrl+=", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(1) }},
-				{Label: "Smaller", Accelerator: "CmdOrCtrl+-", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(-1) }},
-				{Label: "Actual Size", Accelerator: "CmdOrCtrl+0", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(0) }},
+			{Label: locales.FontSize(), Submenu: []*mygo.MenuItem{
+				{Label: locales.FontBigger(), Accelerator: "CmdOrCtrl+=", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(1) }},
+				{Label: locales.FontSmaller(), Accelerator: "CmdOrCtrl+-", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(-1) }},
+				{Label: locales.FontActualSize(), Accelerator: "CmdOrCtrl+0", Click: func(*mygo.MenuItem, *mygo.Window) { changeFontSize(0) }},
 			}},
-			{Label: "Theme", Submenu: []*mygo.MenuItem{
-				{ID: "theme-system", Label: "Match System", Type: mygo.MenuItemRadio, Checked: s.Theme == "system", Click: setTheme("system")},
-				{ID: "theme-light", Label: "Light", Type: mygo.MenuItemRadio, Checked: s.Theme == "light", Click: setTheme("light")},
-				{ID: "theme-dark", Label: "Dark", Type: mygo.MenuItemRadio, Checked: s.Theme == "dark", Click: setTheme("dark")},
+			{Label: locales.ThemeName(), Submenu: []*mygo.MenuItem{
+				{ID: "theme-system", Label: locales.ThemeSystem(), Type: mygo.MenuItemRadio, Checked: s.Theme == "system", Click: setTheme("system")},
+				{ID: "theme-light", Label: locales.ThemeLight(), Type: mygo.MenuItemRadio, Checked: s.Theme == "light", Click: setTheme("light")},
+				{ID: "theme-dark", Label: locales.ThemeDark(), Type: mygo.MenuItemRadio, Checked: s.Theme == "dark", Click: setTheme("dark")},
 			}},
 			mygo.Separator(),
-			{Label: "Refresh Changes", Accelerator: "CmdOrCtrl+R", Click: inWindow(func(w *window) { w.refresh() })},
+			{Label: locales.ViewRefreshChanges(), Accelerator: "CmdOrCtrl+R", Click: inWindow(func(w *window) { w.refresh() })},
 			mygo.Separator(),
 			{Role: mygo.RoleToggleFullScreen},
 		}},
 		{Role: mygo.RoleWindowMenu},
 		{Role: mygo.RoleHelp, Submenu: []*mygo.MenuItem{
-			{Label: "Keyboard Shortcuts", Click: inWindow(func(w *window) { w.help = true })},
+			{Label: locales.MenuKeyboardShortcuts(), Click: inWindow(func(w *window) { w.help = true })},
 		}},
 	})
 	return appMenu
@@ -160,15 +162,27 @@ func applyTheme(s Settings) {
 	}
 }
 
+// applyLanguage shows the language of the settings, or the user's own.
+func applyLanguage(s Settings) {
+	switch s.Language {
+	case langEn:
+		mygo.App.SetLocale("en")
+	case langAuto:
+		mygo.App.SetLocale("")
+	default:
+		mygo.App.SetLocale("zh-Hans")
+	}
+}
+
 // openFolder asks for a repository and opens it.
 func openFolder() {
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Open a Git Repository", Directory: true})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: locales.OpenRepositoryTitle(), Directory: true})
 		if err != nil || len(paths) == 0 {
 			return
 		}
 		if err := openWindow(paths[0], source{kind: sourceWorkingTree}); err != nil {
-			mygo.Dialog.Error("Could not open the folder", errorText(err))
+			mygo.Dialog.Error(locales.ErrOpenFolder(), errorText(err))
 			return
 		}
 		closeWelcome()
@@ -187,7 +201,7 @@ func recentMenuItems() []*mygo.MenuItem {
 	if len(items) > 0 {
 		items = append(items, mygo.Separator())
 	}
-	return append(items, &mygo.MenuItem{Label: "Clear Menu", Disabled: len(items) == 0, Click: func(*mygo.MenuItem, *mygo.Window) {
+	return append(items, &mygo.MenuItem{Label: locales.RecentClearMenu(), Disabled: len(items) == 0, Click: func(*mygo.MenuItem, *mygo.Window) {
 		state.ClearRecent()
 		mygo.App.SetMenu(buildMenu())
 	}})
@@ -196,7 +210,7 @@ func recentMenuItems() []*mygo.MenuItem {
 // openRecent opens a repository of File → Open Recent.
 func openRecent(root string) {
 	if err := openWindow(root, source{kind: sourceWorkingTree}); err != nil {
-		mygo.Dialog.Error("Could not open "+abbreviateHome(root), errorText(err))
+		mygo.Dialog.Error(locales.ErrOpenRepository(abbreviateHome(root)), errorText(err))
 		return
 	}
 	closeWelcome()

@@ -15,21 +15,24 @@ import (
 
 // Settings are the user's preferences.
 type Settings struct {
-	CodeFontFamily  string `json:"codeFontFamily"`
-	CodeFontSize    int    `json:"codeFontSize"`
-	DiffStyle       string `json:"diffStyle"` // split or unified
-	EditorCommand   string `json:"editorCommand"`
-	SidebarPosition string `json:"sidebarPosition"` // left or right
-	ShowWhitespace  bool   `json:"showWhitespace"`
-	Theme           string `json:"theme"` // system, light or dark
-	WordWrap        bool   `json:"wordWrap"`
+	CodeFontFamily  string  `json:"codeFontFamily"`
+	CodeFontSize    int     `json:"codeFontSize"`
+	CodeLineHeight  float32 `json:"codeLineHeight"` // 0 is derived from the font size
+	DiffStyle       string  `json:"diffStyle"`      // split or unified
+	EditorCommand   string  `json:"editorCommand"`
+	Language        string  `json:"language"`        // auto, zh or en
+	SidebarPosition string  `json:"sidebarPosition"` // left or right
+	ShowWhitespace  bool    `json:"showWhitespace"`
+	Theme           string  `json:"theme"` // system, light or dark
+	WordWrap        bool    `json:"wordWrap"`
 }
 
 // DefaultSettings are the settings without a file.
 func DefaultSettings() Settings {
 	return Settings{
-		CodeFontSize:    13,
+		CodeFontSize:    14,
 		DiffStyle:       "split",
+		Language:        "zh",
 		SidebarPosition: "left",
 		Theme:           "system",
 	}
@@ -42,9 +45,15 @@ func (s *Settings) normalize() {
 	if s.CodeFontSize == 0 {
 		s.CodeFontSize = d.CodeFontSize
 	}
-	s.CodeFontSize = min(max(s.CodeFontSize, 10), 32)
+	s.CodeFontSize = min(max(s.CodeFontSize, 12), 20)
+	if s.CodeLineHeight != 0 {
+		s.CodeLineHeight = min(max(s.CodeLineHeight, 12), 48)
+	}
 	if s.DiffStyle != "split" && s.DiffStyle != "unified" {
 		s.DiffStyle = d.DiffStyle
+	}
+	if s.Language != "auto" && s.Language != "zh" && s.Language != "en" {
+		s.Language = d.Language
 	}
 	if s.SidebarPosition != "left" && s.SidebarPosition != "right" {
 		s.SidebarPosition = d.SidebarPosition

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/godiff/internal/git"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,8 +34,9 @@ func (w *window) view(c *ui.Context) {
 	}
 	// On macOS, the window shows the sidebar's material where nothing is
 	// drawn. Elsewhere it would show black, as under the translucent edge
-	// of the sidebar, so the sidebar's color is drawn there instead.
-	c.Root().Background(w.sidebarBg(t))
+	// of the sidebar, so the sidebar's color is drawn there instead. The
+	// root's tracking reaches every text of the interface.
+	c.Root().Background(w.sidebarBg(t)).LetterSpacing(textSpacing)
 
 	reviewBuilt := false
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
@@ -56,6 +58,7 @@ func (w *window) view(c *ui.Context) {
 	w.palette(c)
 	w.sourceDialog(c)
 	w.shortcutsHelp(c)
+	w.settingsPage(c)
 	if !w.focusedOnce && reviewBuilt {
 		// The review takes the keys as the window opens.
 		w.focusedOnce = true
@@ -89,26 +92,26 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 		}
 		// The repository: its name, and where it is.
 		ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Tooltip(w.repo.Root).Children(func() {
-			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(13).Bold().SingleLine()
-			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(14).SingleLine()
+			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
 		if w.branch != "" {
-			chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip("Branch " + w.branch)
+			chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip(locales.BranchTooltip(w.branch))
 		}
 		switch w.source.kind {
 		case sourceCommit:
 			label := shortHash(w.source.ref)
 			chip(c, pal, iconCommit, label, pal.ref).Font(w.codeFont()).Tooltip(w.source.ref)
 		case sourceBranch:
-			chip(c, pal, iconBranch, "Local + branch vs "+w.source.ref, pal.ref)
+			chip(c, pal, iconBranch, locales.BranchCompare(w.source.ref), pal.ref)
 		}
 		if w.loading && len(w.files) > 0 {
-			ui.Spinner(c).Label("Loading").Size(14, 14)
+			ui.Spinner(c).Label(locales.Loading()).Size(14, 14)
 		}
 		ui.Spacer(c)
 		if !w.commitOpen {
 			// Find, and the layout.
-			if iconButton(c, iconSearch, "Find in diffs (⌘F)").Clicked() {
+			if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
 				w.finding = !w.finding
 			}
 			w.groupControl(c, pal)
@@ -119,10 +122,10 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 
 // chip is a label in a pill, as the branch.
 func chip(c *ui.Context, pal *palette, svg *ui.SVG, label string, color ui.Color) ui.Element {
-	return ui.Row(c).Gap(5).Padding(3, 8).Radius(12).Background(ui.RGBA(127, 127, 127, 0.08)).
-		Border(1, ui.RGBA(127, 127, 127, 0.12)).TextColor(color).Shrink(1).MinWidth(0).MaxWidth(240).Children(func() {
-		ui.Icon(c, svg).FontSize(12)
-		ui.Text(c, label).FontSize(12).FontWeight(600).SingleLine()
+	return ui.Row(c).Gap(5).Padding(3, 8).Radius(12).Background(colChip).
+		Border(1, colChipBorder).TextColor(color).Shrink(1).MinWidth(0).MaxWidth(240).Children(func() {
+		ui.Icon(c, svg).FontSize(13)
+		ui.Text(c, label).FontSize(13).SingleLine()
 	})
 }
 
@@ -134,14 +137,14 @@ func (w *window) layoutControl(c *ui.Context, pal *palette) {
 		choice = 1
 	}
 	seg := ui.SegmentedBase(c, &choice, 2)
-	seg.Track.Padding(2).Gap(2).Radius(8).Background(ui.RGBA(127, 127, 127, 0.1)).Label("Diff layout").Children(func() {
+	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrack).Label(locales.SettingsDiffLayout()).Children(func() {
 		for i, it := range []struct {
 			icon *ui.SVG
 			name string
-		}{{iconSplit, "Split"}, {iconUnified, "Unified"}} {
-			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted)
+		}{{iconSplit, locales.DiffSplit()}, {iconUnified, locales.DiffUnified()}} {
+			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
 			if i == choice {
-				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.12)).TextColor(t.Text)
+				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
 			}
 			s.OnClick(func() {
 				split := i == 0
@@ -169,14 +172,14 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 		ui.Row(c).Justify(ui.Center).Padding(8, 12, 0).Children(func() {
 			ui.Row(c).Gap(6).Padding(5, 6, 5, 12).Radius(16).Background(pal.viewed.Alpha(0.1).Over(pal.codeBg)).
 				Border(1, pal.viewed.Alpha(0.2)).Children(func() {
-				ui.Text(c, "Local changes detected,").FontSize(13).FontWeight(600).TextColor(pal.viewed.Mix(t.Text, 0.6))
-				ref := ui.ButtonBase(c).FocusRing(true).Children(func() {
-					ui.Text(c, "refresh to see them.").FontSize(13).FontWeight(600).Underline().TextColor(pal.viewed.Mix(t.Text, 0.6))
+				ui.Text(c, locales.ChangesDetected()).FontSize(14).TextColor(pal.viewed.Mix(t.Text, 0.6))
+				ref := ui.ButtonBase(c).FocusRing(true).Cursor(ui.CursorPointer).Children(func() {
+					ui.Text(c, locales.ChangesRefresh()).FontSize(14).Underline().TextColor(pal.viewed.Mix(t.Text, 0.6))
 				})
 				if ref.Clicked() {
 					w.refresh()
 				}
-				if iconButton(c, iconClose, "Dismiss").Size(22, 22).Clicked() {
+				if iconButton(c, iconClose, locales.Dismiss()).Size(22, 22).Clicked() {
 					w.changed = false
 				}
 			})
@@ -185,7 +188,7 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 	if len(w.files) > 0 && w.loadErr == nil {
 		w.scopeBar(c, pal)
 	}
-	find := ui.FindBar(c, &w.finding, &w.query, len(w.matches), &w.match).Label("Find in diffs")
+	find := ui.FindBar(c, &w.finding, &w.query, len(w.matches), &w.match).Label(locales.FindInDiffs())
 	if find.FocusWithin() {
 		w.typing = true
 	}
@@ -200,7 +203,7 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 		w.rowsDirty = true
 	}
 
-	// A load shows "Thinking…" once it takes long: until then the window
+	// A load shows locales.Thinking() once it takes long: until then the window
 	// keeps what it showed, so that quick loads change it once.
 	waiting := w.loading && len(w.files) == 0
 	slow := false
@@ -218,22 +221,22 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 	}
 	switch {
 	case w.loadErr != nil:
-		emptyPanel(c, pal, "Unable to read repository", errorText(w.loadErr), nil)
+		emptyPanel(c, pal, locales.ErrUnableToRead(), errorText(w.loadErr), nil)
 	case slow:
 		thinking(c)
 	case waiting && len(w.files) == 0:
 		ui.Box(c).Grow(1)
 	case len(w.files) == 0:
-		title, detail := "No local changes", abbreviateHome(w.repo.Root)
+		title, detail := locales.NoLocalChanges(), abbreviateHome(w.repo.Root)
 		switch w.source.kind {
 		case sourceCommit:
-			title, detail = "No changes in commit", shortHash(w.source.ref)
+			title, detail = locales.NoChangesInCommit(), shortHash(w.source.ref)
 		case sourceBranch:
-			title, detail = "No changes", w.source.ref
+			title, detail = locales.NoChanges(), w.source.ref
 		}
 		emptyPanel(c, pal, title, detail, func() {
 			if w.source.kind == sourceWorkingTree && len(w.history) > 0 {
-				if ui.Button(c, "Show History").Clicked() {
+				if ui.Button(c, locales.CmdShowHistory()).Clicked() {
 					w.tab, w.sidebarShown = 1, true
 				}
 			}
@@ -244,12 +247,12 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 			w.buildRows()
 		}
 		if len(w.rows) == 0 {
-			title, detail := "No matching files", strings.TrimSpace(w.filter)
+			title, detail := locales.NoMatchingFiles(), strings.TrimSpace(w.filter)
 			if w.searching() {
-				title, detail = "No matches in diffs", strings.TrimSpace(w.query)
+				title, detail = locales.NoMatchesInDiffs(), strings.TrimSpace(w.query)
 			}
 			if detail == "" {
-				detail = "Whitespace-only changes hidden"
+				detail = locales.WhitespaceHidden()
 			}
 			emptyPanel(c, pal, title, detail, nil)
 			return false
@@ -268,14 +271,14 @@ func (w *window) commitMessage(c *ui.Context, pal *palette) ui.Element {
 		ui.Row(c).Gap(10).Children(func() {
 			ui.Avatar(c, cm.Author, nil).Size(26, 26)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Text(c, cm.Subject).FontSize(14).Bold().SingleLine().Selectable()
-				ui.Textf(c, "%s committed %s", cm.Author, relativeTime(w.now, cm.Time)).FontSize(11).TextColor(t.TextMuted).
+				ui.Text(c, cm.Subject).FontSize(14).SingleLine().Selectable().Cursor(ui.CursorText)
+				ui.Text(c, locales.CommittedBy(cm.Author, relativeTime(w.now, cm.Time))).FontSize(12).TextColor(t.TextMuted).
 					Tooltip(cm.Email + " · " + cm.Time.Format("Mon Jan 2 15:04:05 2006"))
 			})
-			ui.Text(c, shortHash(cm.Hash)).Font(w.codeFont()).FontSize(12).TextColor(pal.ref).Selectable()
+			ui.Text(c, shortHash(cm.Hash)).Font(w.codeFont()).FontSize(13).TextColor(pal.ref).Selectable().Cursor(ui.CursorText)
 		})
 		if cm.Body != "" {
-			ui.Text(c, cm.Body).FontSize(13).Selectable().Padding(4, 0, 0, 36).TextColor(t.Text.Alpha(0.85))
+			ui.Text(c, cm.Body).FontSize(14).Selectable().Cursor(ui.CursorText).Padding(4, 0, 0, 36).TextColor(t.Text.Alpha(0.85))
 		}
 	})
 }
@@ -286,9 +289,9 @@ func emptyPanel(c *ui.Context, pal *palette, title, detail string, actions func(
 	ui.Column(c).Grow(1).Center().Padding(24).Children(func() {
 		ui.Column(c).MaxWidth(520).Padding(28).Gap(10).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconFileDiff).FontSize(28).TextColor(t.TextMuted)
-			ui.Text(c, title).FontSize(15).Bold().TextAlign(ui.Center)
+			ui.Text(c, title).FontSize(15).TextAlign(ui.Center)
 			if detail != "" {
-				ui.Text(c, detail).FontSize(13).Font("SF Mono, Menlo, monospace").TextColor(t.TextMuted).TextAlign(ui.Center).Selectable()
+				ui.Text(c, detail).FontSize(14).Font(defaultCodeFont).TextColor(t.TextMuted).TextAlign(ui.Center).Selectable().Cursor(ui.CursorText)
 			}
 			if actions != nil {
 				ui.Row(c).Gap(8).Margin(6, 0, 0).Children(actions)
@@ -304,7 +307,7 @@ const thinkingDelay = 200 * time.Millisecond
 func thinking(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Grow(1).Center().Children(func() {
-		label := ui.Text(c, "Thinking…").Italic().FontSize(13).Font("SF Mono, Menlo, monospace").TextColor(t.TextMuted)
+		label := ui.Text(c, locales.Thinking()).Italic().FontSize(14).Font(defaultCodeFont).TextColor(t.TextMuted)
 		label.Opacity(0.5 + 0.5*label.Loop("pulse", 1600*time.Millisecond, ui.Bounce(ui.EaseInOut)))
 	})
 }
@@ -319,7 +322,7 @@ func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
 	// had the focus in the last frame.
 	typing := w.typing
 	w.typing = false
-	if w.commitOpen || w.paletteOpen || w.dialogOpen || w.help || typing || !reviewBuilt {
+	if w.commitOpen || w.paletteOpen || w.dialogOpen || w.help || w.settingsOpen || typing || !reviewBuilt {
 		return
 	}
 	if c.Shortcut(0, ui.KeyJ) || c.Shortcut(ui.Ctrl, ui.KeyDown) {
@@ -347,19 +350,19 @@ type welcome struct {
 func (v *welcome) view(c *ui.Context) {
 	t := c.Theme()
 	pal := paletteFor(t)
-	c.Root().Background(pal.appBg)
+	c.Root().Background(pal.appBg).LetterSpacing(textSpacing)
 	bar := c.TitleBar()
 	ui.Box(c).Height(max(bar.Height, 40)).DragWindow().FillWidth()
-	title := "Open a Git repository"
-	detail := "Run godiff from a Git repository in Terminal, or choose File → Open Folder… to open one."
+	title := locales.WelcomeTitle()
+	detail := locales.WelcomeDetail()
 	if v.err != nil && !errors.Is(v.err, git.ErrNotRepository) {
-		title, detail = "Unable to read repository", errorText(v.err)
+		title, detail = locales.ErrUnableToRead(), errorText(v.err)
 	} else if v.err != nil {
-		title = "No Git repository found"
-		detail = "Godiff was opened outside a Git repository. Run godiff from inside a repository, or choose File → Open Folder… to open one."
+		title = locales.WelcomeNoRepoTitle()
+		detail = locales.WelcomeNoRepoDetail()
 	}
 	emptyPanel(c, pal, title, detail, func() {
-		if ui.PrimaryButton(c, "Open Folder…").Clicked() {
+		if ui.PrimaryButton(c, locales.FileOpenFolder()).Clicked() {
 			openFolder()
 		}
 	})

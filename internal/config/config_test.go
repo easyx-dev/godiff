@@ -6,6 +6,25 @@ import (
 	"testing"
 )
 
+func TestSettingsNormalize(t *testing.T) {
+	s := Settings{CodeLineHeight: 100, Language: "fr"}
+	s.normalize()
+	if s.CodeLineHeight != 48 || s.Language != "zh" {
+		t.Errorf("got line height %v, language %q", s.CodeLineHeight, s.Language)
+	}
+	s = Settings{CodeLineHeight: 1, Language: "en"}
+	s.normalize()
+	if s.CodeLineHeight != 12 || s.Language != "en" {
+		t.Errorf("got line height %v, language %q", s.CodeLineHeight, s.Language)
+	}
+	// Zero keeps the line height derived from the font size.
+	s = Settings{}
+	s.normalize()
+	if s.CodeLineHeight != 0 || s.Language != "zh" {
+		t.Errorf("got line height %v, language %q", s.CodeLineHeight, s.Language)
+	}
+}
+
 func TestRecent(t *testing.T) {
 	s := &Store{}
 	for i := range maxRecent + 2 {

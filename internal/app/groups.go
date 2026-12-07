@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/git"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,22 +29,26 @@ type fileGroup struct {
 // kind is a kind of file.
 type kind struct{ key, label, summary string }
 
-// kinds are the kinds of files, in the order their groups show.
-var kinds = []kind{
-	{"docs", "Docs", "Documentation updates."},
-	{"code", "Code", "Source changes."},
-	{"tests", "Tests", "Test coverage for the change."},
-	{"config", "Config", "Configuration changes."},
-	{"deps", "Dependencies", "Dependency version changes."},
-	{"generated", "Generated", "Generated or build output changes."},
-	{"other", "Other", "Other changes that don't fit an existing category."},
+// kinds are the kinds of files, in the order their groups show. The
+// labels and summaries say the app's language.
+func kinds() []kind {
+	return []kind{
+		{"docs", locales.GroupDocs(), locales.GroupDocsSummary()},
+		{"code", locales.GroupCode(), locales.GroupCodeSummary()},
+		{"tests", locales.GroupTests(), locales.GroupTestsSummary()},
+		{"config", locales.GroupConfig(), locales.GroupConfigSummary()},
+		{"deps", locales.GroupDeps(), locales.GroupDepsSummary()},
+		{"generated", locales.GroupGenerated(), locales.GroupGeneratedSummary()},
+		{"other", locales.GroupOther(), locales.GroupOtherSummary()},
+	}
 }
 
 // kindOf returns the index in kinds of a file's kind. The first rule that
 // matches wins: a document under .github is a document.
 func kindOf(f *diff.File) int {
+	ks := kinds()
 	index := func(key string) int {
-		return slices.IndexFunc(kinds, func(k kind) bool { return k.key == key })
+		return slices.IndexFunc(ks, func(k kind) bool { return k.key == key })
 	}
 	if f.Directory {
 		return index("generated")
@@ -128,7 +133,8 @@ func (w *window) regroup() {
 	}
 	switch w.grouping() {
 	case groupKind:
-		used := make([]int, len(kinds))
+		ks := kinds()
+		used := make([]int, len(ks))
 		for i := range used {
 			used[i] = -1
 		}
@@ -137,10 +143,10 @@ func (w *window) regroup() {
 			ranks[i] = kindOf(f.File)
 		}
 		// The groups in the kinds' order, the empty ones left out.
-		for k := range kinds {
+		for k := range ks {
 			if slices.Contains(ranks, k) {
 				used[k] = len(w.groups)
-				w.groups = append(w.groups, fileGroup{key: kinds[k].key, label: kinds[k].label, summary: kinds[k].summary})
+				w.groups = append(w.groups, fileGroup{key: ks[k].key, label: ks[k].label, summary: ks[k].summary})
 			}
 		}
 		for i, f := range w.files {
@@ -227,7 +233,7 @@ func (w *window) scopeBar(c *ui.Context, pal *palette) {
 					tip += ": " + g.summary
 				}
 				b := ui.ButtonBase(c.Key(g.key)).Height(26).Padding(0, 10, 0, 8).Gap(6).Radius(13).Label(g.label).Tooltip(tip).
-					Border(1, ui.RGBA(127, 127, 127, 0.18)).Shrink(0)
+					Border(1, colChipBorder2).Shrink(0)
 				switch {
 				case gi == active:
 					b.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.45))
@@ -239,9 +245,9 @@ func (w *window) scopeBar(c *ui.Context, pal *palette) {
 				}
 				done := viewed[gi] == total[gi] && total[gi] > 0
 				b.Children(func() {
-					ui.Icon(c, iconLayers).FontSize(12).TextColor(t.TextMuted)
-					ui.Text(c, g.label).FontSize(12).FontWeight(600).SingleLine()
-					count := ui.Textf(c, "%d/%d", viewed[gi], total[gi]).Font(w.codeFont()).FontSize(10).FontWeight(600).TextColor(t.TextMuted)
+					ui.Icon(c, iconLayers).FontSize(13).TextColor(t.TextMuted)
+					ui.Text(c, g.label).FontSize(13).SingleLine()
+					count := ui.Textf(c, "%d/%d", viewed[gi], total[gi]).Font(w.codeFont()).FontSize(10).TextColor(t.TextMuted)
 					if done {
 						count.TextColor(pal.viewed)
 					}
@@ -279,23 +285,23 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 	ui.Column(c).Padding(20, 2, 0).Gap(4).Background(pal.appBg).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Icon(c, iconLayers).FontSize(15).TextColor(t.TextMuted)
-			ui.Text(c, g.label).FontSize(15).Bold().SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, g.label).FontSize(15).SingleLine().Shrink(1).MinWidth(0)
 			ui.RichText(c,
-				ui.Span{Text: plural(len(files), "file") + " · ", Color: t.TextMuted},
+				ui.Span{Text: locales.Files(len(files)) + " · ", Color: t.TextMuted},
 				ui.Span{Text: "+" + thousands(adds), Color: pal.addText},
 				ui.Span{Text: " −" + thousands(dels), Color: pal.delText},
-			).FontSize(12).FontWeight(600).Shrink(0)
+			).FontSize(13).Shrink(0)
 			ui.Spacer(c)
-			count := ui.Textf(c, "%d/%d viewed", viewed, len(files)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			count := ui.Text(c, locales.GroupViewed(thousands(viewed), thousands(len(files)))).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 			if viewed == len(files) && viewed > 0 {
 				count.TextColor(pal.viewed)
 			}
-			label := "Collapse"
+			label := locales.CollapseGroup()
 			if allCollapsed {
-				label = "Expand"
+				label = locales.ExpandGroup()
 			}
 			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Label(label + " " + g.label).Children(func() {
-				ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, label).FontSize(13).TextColor(t.TextMuted)
 			})
 			if b.Hovered() {
 				b.Background(pal.hover)
@@ -308,7 +314,7 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 			}
 		})
 		if g.summary != "" {
-			ui.Text(c, g.summary).FontSize(13).TextColor(t.Text.Alpha(0.8)).Selectable().Padding(0, 0, 0, 23)
+			ui.Text(c, g.summary).FontSize(14).TextColor(t.Text.Alpha(0.8)).Selectable().Padding(0, 0, 0, 23)
 		}
 	})
 }
@@ -320,14 +326,14 @@ func (w *window) groupControl(c *ui.Context, pal *palette) {
 	current := slices.Index(modes, w.grouping())
 	choice := current
 	seg := ui.SegmentedBase(c, &choice, len(modes))
-	seg.Track.Padding(2).Gap(2).Radius(8).Background(ui.RGBA(127, 127, 127, 0.1)).Label("Group files").Children(func() {
+	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrack).Label(locales.ViewGroupFiles()).Children(func() {
 		for i, it := range []struct {
 			icon *ui.SVG
 			name string
-		}{{iconList, "No groups"}, {iconLayers, "Group by kind"}} {
-			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted)
+		}{{iconList, locales.NoGroups()}, {iconLayers, locales.GroupByKindLabel()}} {
+			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
 			if i == current {
-				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.12)).TextColor(t.Text)
+				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
 			}
 			s.OnClick(func() { w.setGrouping(modes[i]) })
 			s.Children(func() { ui.Icon(c, it.icon).FontSize(15) })

@@ -229,8 +229,8 @@ func (r *Repo) untrackedFiles() ([]*diff.File, error) {
 		if i == maxUntracked {
 			more := len(paths) - maxUntracked
 			files = append(files, &diff.File{
-				Path: fmt.Sprintf("Untracked files not shown (%d more)", more), Status: diff.Untracked, Directory: true,
-				Note: fmt.Sprintf("%d untracked files are not shown.", more), Fingerprint: fmt.Sprint("more:", more),
+				Path: fmt.Sprintf("untracked:+%d", more), Status: diff.Untracked, Directory: true,
+				Untracked: more, Fingerprint: fmt.Sprint("more:", more),
 			})
 			break
 		}
@@ -250,7 +250,7 @@ func (r *Repo) untrackedFiles() ([]*diff.File, error) {
 			seen[dir] = true
 			files = append(files, &diff.File{
 				Path: dir, OldPath: dir, Status: diff.Untracked, Directory: true,
-				Note: "Untracked directory is collapsed by default.", Fingerprint: "dir:" + dir,
+				UntrackedDir: true, Fingerprint: "dir:" + dir,
 			})
 		}
 	}

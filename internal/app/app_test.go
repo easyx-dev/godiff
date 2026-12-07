@@ -14,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/egoist/godiff/internal/config"
+	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/git"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -375,6 +377,9 @@ func TestHorizontalScroll(t *testing.T) {
 	if !ok {
 		t.Fatal("no main.go")
 	}
+	// The surface scrolls the file under the pointer sideways.
+	tt.Move(box.X+40, box.Y+box.H/2)
+	tt.Frame()
 	tt.Scroll(box.X+40, box.Y+box.H/2, 120, 0)
 	tt.Frame()
 	if w.hscroll["main.go"] <= 0 {
@@ -483,6 +488,168 @@ func TestBranchCompare(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Local + branch vs base") {
 		t.Errorf("texts %q", tt.Texts())
+	}
+}
+
+func TestSettingsPage(t *testing.T) {
+	cfg.Update(func(s *Settings) { s.Theme = "dark"; s.CodeLineHeight = 0 })
+	defer cfg.Update(func(s *Settings) { s.Theme = "system" })
+	w, tt := newTestWindow(t, testRepo(t))
+	w.openSettings()
+	tt.Frame()
+	if !w.settingsOpen {
+		t.Fatal("the settings did not open")
+	}
+	snapshot(t, tt, "settings")
+	box, ok := tt.Find("Light")
+	if !ok {
+		t.Fatal("no Light segment")
+	}
+	tt.ClickAt(box.X+box.W/2, box.Y+box.H/2)
+	tt.Frame()
+	if cfg.Get().Theme != "light" {
+		t.Errorf("theme %s", cfg.Get().Theme)
+	}
+	// The switch of a toggle lies at the right of its row.
+	row, ok := tt.Find("Word wrap row")
+	if !ok {
+		t.Fatal("no Word wrap row")
+	}
+	tt.ClickAt(row.X+row.W-20, row.Y+row.H/2)
+	tt.Frame()
+	tt.Frame()
+	if !cfg.Get().WordWrap {
+		t.Error("the word wrap switch did not toggle")
+	}
+	cfg.Update(func(s *Settings) { s.WordWrap = false })
+}
+
+func TestLineHeight(t *testing.T) {
+	w, _ := newTestWindow(t, testRepo(t))
+	if got := w.lineHeight(); got != 21 {
+		t.Errorf("derived line height %v, want 21", got)
+	}
+	w.settings.CodeLineHeight = 30
+	if got := w.lineHeight(); got != 30 {
+		t.Errorf("line height %v, want 30", got)
+	}
+}
+
+func TestHoverCursor(t *testing.T) {
+	_, tt := newTestWindow(t, testRepo(t))
+	box, ok := tt.Find("main.go")
+	if !ok {
+		t.Fatal("no main.go")
+	}
+	tt.Move(box.X+box.W/2, box.Y+box.H/2)
+	tt.Frame()
+	if got := tt.Cursor(); got != ui.CursorPointer {
+		t.Errorf("cursor %v, want pointer", got)
+	}
+}
+
+func TestSelectCode(t *testing.T) {
+	w, tt := newTestWindow(t, testRepo(t))
+	idx := -1
+	for i, f := range w.files {
+		if f.Path == "main.go" {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		t.Fatal("no main.go")
+	}
+	w.revealFile(idx)
+	tt.Frame()
+	box, ok := tt.Find("package main")
+	if !ok {
+		t.Fatalf("no code line; texts %q", tt.Texts())
+	}
+	// The pointer over code is an I-beam.
+	tt.Move(box.X+6, box.Y+box.H/2)
+	tt.Frame()
+	if got := tt.Cursor(); got != ui.CursorText {
+		t.Errorf("cursor over code %v, want text", got)
+	}
+	// Dragging the pointer down the lines, then Cmd+C copies them.
+	tt.Press(box.X+6, box.Y+box.H/2)
+	tt.Move(box.X+6, box.Y+60)
+	tt.Release(box.X+6, box.Y+60)
+	tt.Frame()
+	snapshot(t, tt, "select-code")
+	tt.Key(ui.Cmd, ui.KeyC)
+	tt.Frame()
+	if got := tt.Clipboard(); !strings.Contains(got, "package main") {
+		t.Errorf("clipboard %q", got)
+	}
+}
+
+func TestAppIcon(t *testing.T) {
+	icon := appIconPNG()
+	if icon == nil {
+		t.Fatal("the icon could not be read from the resources")
+	}
+	img, err := ui.DecodeBitmap(icon)
+	if err != nil {
+		t.Fatalf("the icon is not a PNG: %v", err)
+	}
+	if w, h := img.Size(); w != 1024 || h != 1024 {
+		t.Errorf("icon %dx%d, want 1024×1024", w, h)
+	}
+	// The macOS catalog is committed, so a build without Xcode ships it.
+	if st, err := os.Stat(filepath.Join("..", "..", "icon", "Assets.car")); err == nil && st.Size() == 0 {
+		t.Error("icon/Assets.car is empty")
+	}
+}
+
+func TestAbout(t *testing.T) {
+	a := &about{}
+	if png := appIconPNG(); png != nil {
+		b, err := ui.DecodeBitmap(png)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.bitmap = b
+	}
+	tt := ui.NewTester(a.view, 360, 330)
+	tt.Frame()
+	snapshot(t, tt, "about")
+	if !tt.HasText("Godiff") || !tt.HasText("Version") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+}
+
+func TestChinese(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	_, tt := newTestWindow(t, testRepo(t))
+	tt.Frame()
+	snapshot(t, tt, "chinese")
+	if !tt.HasText("变更的文件") || !tt.HasText("合计") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+}
+
+func TestUntrackedRowText(t *testing.T) {
+	w := &window{}
+	f := &fileState{File: &diff.File{Untracked: 3, Directory: true}}
+	if got := f.Name(); got != "3 untracked files not shown" {
+		t.Errorf("name %q", got)
+	}
+	if got := w.fileNote(f); got != "3 untracked files are not shown." {
+		t.Errorf("note %q", got)
+	}
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	defer i18n.SetLocaleFunc(nil)
+	if got := f.Name(); got != "未显示 3 个未跟踪文件" {
+		t.Errorf("name zh %q", got)
+	}
+	if got := w.fileNote(f); got != "3 个未跟踪文件未显示。" {
+		t.Errorf("note zh %q", got)
+	}
+	dir := &fileState{File: &diff.File{Path: "vendor", UntrackedDir: true, Directory: true}}
+	if got := w.fileNote(dir); got != "未跟踪的目录默认折叠。" {
+		t.Errorf("dir note zh %q", got)
 	}
 }
 

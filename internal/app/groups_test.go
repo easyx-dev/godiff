@@ -31,11 +31,11 @@ func TestKindOf(t *testing.T) {
 		"packages/web/src/.eslintrc": "code",
 	} {
 		f := &diff.File{Path: path, Generated: git.LooksGenerated(path)}
-		if got := kinds[kindOf(f)].key; got != want {
+		if got := kinds()[kindOf(f)].key; got != want {
 			t.Errorf("%s: %s, want %s", path, got, want)
 		}
 	}
-	if got := kinds[kindOf(&diff.File{Path: "logo.png", Binary: true})].key; got != "other" {
+	if got := kinds()[kindOf(&diff.File{Path: "logo.png", Binary: true})].key; got != "other" {
 		t.Errorf("binary: %s", got)
 	}
 }

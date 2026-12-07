@@ -92,6 +92,12 @@ type File struct {
 	// Generated is a file a tool wrote, as a lockfile: it starts
 	// collapsed.
 	Generated bool
+	// Untracked is how many untracked files a row stands for, when the
+	// listing was cut short: the row shows the count instead.
+	Untracked int
+	// UntrackedDir is an untracked directory shown collapsed, as an
+	// archive's, whose files are not listed.
+	UntrackedDir bool
 	// Note explains why the lines are not shown, if they are not.
 	Note string
 	// Fingerprint identifies the content of the change: viewed files are

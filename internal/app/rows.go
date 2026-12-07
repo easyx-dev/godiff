@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/fileicon"
 	"github.com/egoist/godiff/internal/highlight"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,6 +39,23 @@ type fileState struct {
 	group int
 	// kind is the icon of the file's kind, once drawn.
 	kind *fileicon.Icon
+}
+
+// Name is the name a file shows: the localized count of the row standing
+// for untracked files left out, else its base name.
+func (f *fileState) Name() string {
+	if f.Untracked > 0 {
+		return locales.RowUntrackedMore(f.Untracked)
+	}
+	return f.File.Name()
+}
+
+// Dir is the directory a file shows, with a trailing slash, or "".
+func (f *fileState) Dir() string {
+	if f.Untracked > 0 {
+		return ""
+	}
+	return f.File.Dir()
 }
 
 // fileIcon draws the icon of a file's kind in its color, as codiff's

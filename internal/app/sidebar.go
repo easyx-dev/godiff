@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/git"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -76,20 +77,24 @@ func (w *window) fileNote(f *fileState) string {
 	switch {
 	case f.Note != "":
 		return f.Note
+	case f.Untracked > 0:
+		return locales.NoteUntrackedMore(f.Untracked)
+	case f.UntrackedDir:
+		return locales.NoteUntrackedDir()
 	case f.Binary:
-		return "Binary file changed."
+		return locales.NoteBinary()
 	case f.TooLarge:
-		return "File is too large, so Godiff skipped rendering it."
+		return locales.NoteTooLarge()
 	case len(f.Hunks) == 0 && f.OldPath != f.Path:
-		return "File renamed without changes."
+		return locales.NoteRename()
 	case len(f.Hunks) == 0 && f.ModeChange != "":
-		return "File mode changed: " + f.ModeChange + "."
+		return locales.NoteMode(f.ModeChange)
 	case len(f.Hunks) == 0 && f.Status == diff.Added, len(f.Hunks) == 0 && f.Status == diff.Untracked:
-		return "Empty file added."
+		return locales.NoteEmptyAdded()
 	case len(f.Hunks) == 0 && f.Status == diff.Deleted:
-		return "Empty file deleted."
+		return locales.NoteEmptyDeleted()
 	case len(f.Hunks) == 0:
-		return "No changes to show."
+		return locales.NoteNoChanges()
 	}
 	return ""
 }
@@ -133,7 +138,7 @@ func (w *window) buildTree() {
 				if o[0] == 'f' {
 					i := d.files[name]
 					key := "f:" + w.files[i].Path
-					items[key] = &treeNode{name: name, file: i, group: -1}
+					items[key] = &treeNode{name: w.files[i].Name(), file: i, group: -1}
 					keys = append(keys, key)
 					continue
 				}
@@ -194,7 +199,7 @@ func statusColor(s diff.Status, pal *palette, t *ui.Theme) ui.Color {
 	case diff.Conflict:
 		return t.Danger
 	}
-	return ui.Hex("#d4a72c")
+	return pal.attention
 }
 
 func statusLetter(f *fileState) string {
@@ -227,13 +232,6 @@ func thousands(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
-}
-
-func lines(n int, what string) string {
-	if n == 1 {
-		return "1 " + what + " line"
-	}
-	return thousands(n) + " " + what + " lines"
 }
 
 // countable reports whether a file's lines were counted.
@@ -271,13 +269,13 @@ func (w *window) sidebar(c *ui.Context) {
 		ui.Column(c).Padding(2, 10, 8).Children(func() {
 			switch w.tab {
 			case 0:
-				if searchInput(c, &w.filter, "Filter files", &w.filterFocus, &w.typing) {
+				if searchInput(c, &w.filter, locales.FilterFiles(), &w.filterFocus, &w.typing) {
 					w.matchesFor = "\x00"
 					w.buildTree()
 					w.rowsDirty = true
 				}
 			case 1:
-				searchInput(c, &w.historyFilter, "Filter history", &w.filterFocus, &w.typing)
+				searchInput(c, &w.historyFilter, locales.FilterHistory(), &w.filterFocus, &w.typing)
 			}
 		})
 		switch w.tab {
@@ -296,10 +294,7 @@ func (w *window) sidebarBg(t *ui.Theme) ui.Color {
 	if runtime.GOOS == "darwin" && w.win != nil {
 		return ui.Transparent
 	}
-	if t.Dark {
-		return ui.Hex("#262628")
-	}
-	return ui.Hex("#ebebed")
+	return paletteFor(t).sidebarBg
 }
 
 // titleBarHeight is the height of the bars along the top, which centers
@@ -315,13 +310,13 @@ func (w *window) tabControl(c *ui.Context) bool {
 		icon *ui.SVG
 		name string
 	}
-	items := []item{{iconTree, "Files (⌘1)"}, {iconHistory, "History (⌘2)"}}
+	items := []item{{iconTree, locales.FilesTab()}, {iconHistory, locales.HistoryTab()}}
 	seg := ui.SegmentedBase(c, &w.tab, len(items))
-	seg.Track.Padding(2).Gap(2).Radius(8).Background(ui.RGBA(127, 127, 127, 0.12)).Label("Sidebar").Children(func() {
+	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrackStrong).Label(locales.SettingsSidebar()).Children(func() {
 		for i, it := range items {
-			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted)
+			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
 			if i == w.tab {
-				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.12)).TextColor(t.Text)
+				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
 			}
 			s.Children(func() { ui.Icon(c, it.icon).FontSize(15) })
 		}
@@ -331,9 +326,9 @@ func (w *window) tabControl(c *ui.Context) bool {
 
 // sidebarToggle shows and hides the sidebar.
 func (w *window) sidebarToggle(c *ui.Context) {
-	tip := "Hide sidebar (⌘⇧B)"
+	tip := locales.HideSidebar()
 	if !w.sidebarShown {
-		tip = "Show sidebar (⌘⇧B)"
+		tip = locales.ShowSidebar()
 	}
 	if iconButton(c, iconSidebar, tip).Clicked() {
 		w.toggleSidebar()
@@ -354,10 +349,10 @@ func (w *window) toggleSidebar() {
 func searchInput(c *ui.Context, query *string, placeholder string, focus *bool, typing *bool) bool {
 	t := c.Theme()
 	changed := false
-	box := ui.Row(c).Height(28).Padding(0, 6, 0, 8).Gap(6).Radius(7).Background(ui.RGBA(127, 127, 127, 0.12))
+	box := ui.Row(c).Height(28).Padding(0, 6, 0, 8).Gap(6).Radius(7).Background(colField)
 	box.Children(func() {
-		ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted)
-		in := ui.TextInputBase(c, query).Placeholder(placeholder).Label(placeholder).FontSize(13).Grow(1).MinWidth(0)
+		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
+		in := ui.TextInputBase(c, query).Placeholder(placeholder).Label(placeholder).FontSize(14).Grow(1).MinWidth(0)
 		if *focus {
 			in.Focus()
 			*focus = false
@@ -370,7 +365,7 @@ func searchInput(c *ui.Context, query *string, placeholder string, focus *bool, 
 			*typing = true
 		}
 		if *query != "" {
-			clear := ui.ButtonBase(c).Size(16, 16).Radius(8).Center().Background(t.TextMuted.Alpha(0.45)).Label("Clear").FocusRing(false)
+			clear := ui.ButtonBase(c).Size(16, 16).Radius(8).Center().Background(t.TextMuted.Alpha(0.45)).Label(locales.SearchClear()).FocusRing(false).Cursor(ui.CursorPointer)
 			clear.Children(func() { ui.Icon(c, iconClose).FontSize(10).TextColor(t.Background) })
 			if clear.Clicked() || in.Shortcut(0, ui.KeyEscape) {
 				*query = ""
@@ -384,11 +379,11 @@ func searchInput(c *ui.Context, query *string, placeholder string, focus *bool, 
 // iconButton is a button showing an icon alone, as in a toolbar.
 func iconButton(c *ui.Context, svg *ui.SVG, tip string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Size(28, 28).Radius(7).Center().Label(tip).Tooltip(tip).TextColor(t.TextMuted)
+	b := ui.ButtonBase(c).Size(28, 28).Radius(7).Center().Label(tip).Tooltip(tip).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
 	if b.Pressed() {
-		b.Background(ui.RGBA(127, 127, 127, 0.22))
+		b.Background(colHover)
 	} else if b.Hovered() {
-		b.Background(ui.RGBA(127, 127, 127, 0.13))
+		b.Background(colHoverSoft)
 	}
 	b.Children(func() { ui.Icon(c, svg).FontSize(16) })
 	return b
@@ -421,14 +416,14 @@ func (w *window) fileTree(c *ui.Context) {
 	pal := paletteFor(t)
 	if len(w.treeRoots) == 0 {
 		ui.Column(c).Grow(1).Center().Padding(16).Children(func() {
-			msg := "No changed files"
+			msg := locales.NoChangedFiles()
 			switch {
 			case w.loading && len(w.files) == 0:
-				msg = "Loading…"
+				msg = locales.LoadingDots()
 			case strings.TrimSpace(w.filter) != "":
-				msg = "No matching files"
+				msg = locales.NoMatchingFiles()
 			}
-			ui.Text(c, msg).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, msg).FontSize(13).TextColor(t.TextMuted)
 		})
 		return
 	}
@@ -456,16 +451,16 @@ func (w *window) fileTree(c *ui.Context) {
 			return
 		}
 		selected := key == w.treeSel
-		row := ui.Row(c).Height(28).Padding(0, 8, 0, 6+float32(rows[i].depth)*14).Gap(5).Radius(6).MinWidth(0)
+		row := ui.Row(c).Height(28).Padding(0, 8, 0, 6+float32(rows[i].depth)*14).Gap(5).Radius(6).MinWidth(0).Cursor(ui.CursorPointer)
 		textColor := t.Text
 		switch {
 		case selected && focused:
 			row.Background(t.Accent)
 			textColor = t.AccentText
 		case selected:
-			row.Background(ui.RGBA(127, 127, 127, 0.2))
+			row.Background(colRowHover)
 		case row.Hovered():
-			row.Background(ui.RGBA(127, 127, 127, 0.08))
+			row.Background(colChip)
 		}
 		if row.Pressed() && (!selected || w.commitOpen) {
 			choose(key)
@@ -484,7 +479,7 @@ func (w *window) fileTree(c *ui.Context) {
 			arrow := ui.Box(c).Size(14, 14).Center().Shrink(0)
 			if n.dir {
 				arrow.Children(func() {
-					ic := ui.Icon(c, iconChevronDown).FontSize(12).TextColor(muted)
+					ic := ui.Icon(c, iconChevronDown).FontSize(13).TextColor(muted)
 					target := float32(0)
 					if w.closedDirs[key] {
 						target = -90
@@ -494,12 +489,12 @@ func (w *window) fileTree(c *ui.Context) {
 				if n.group >= 0 && n.group < len(w.groups) {
 					g := &w.groups[n.group]
 					ui.Icon(c, iconLayers).FontSize(14).TextColor(muted)
-					ui.Text(c, n.name).FontSize(13).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(g.summary)
-					ui.Textf(c, "%d", w.treeCount(key)).Font(w.codeFont()).FontSize(10).FontWeight(600).TextColor(muted).Shrink(0)
+					ui.Text(c, n.name).FontSize(14).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(g.summary)
+					ui.Textf(c, "%d", w.treeCount(key)).Font(w.codeFont()).FontSize(10).TextColor(muted).Shrink(0)
 					return
 				}
 				ui.Icon(c, iconFolder).FontSize(14).TextColor(muted)
-				ui.Text(c, n.name).FontSize(13).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				ui.Text(c, n.name).FontSize(14).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				return
 			}
 			f := w.files[n.file]
@@ -508,14 +503,14 @@ func (w *window) fileTree(c *ui.Context) {
 			if selected && focused {
 				icon.TextColor(muted)
 			}
-			name := ui.Text(c, n.name).FontSize(13).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			name := ui.Text(c, n.name).FontSize(14).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			if viewed && !(selected && focused) {
 				name.TextColor(t.TextMuted)
 			}
 			if countable(f) && (f.Additions > 0 || f.Deletions > 0) {
 				ui.Textf(c, "+%s -%s", compact(f.Additions), compact(f.Deletions)).
-					Font(w.codeFont()).FontSize(10).FontWeight(600).TextColor(muted).Shrink(0).
-					Tooltip(lines(f.Additions, "added") + ", " + lines(f.Deletions, "removed"))
+					Font(w.codeFont()).FontSize(10).TextColor(muted).Shrink(0).
+					Tooltip(locales.AddedLines(f.Additions) + ", " + locales.RemovedLines(f.Deletions))
 			}
 			letter := statusColor(f.Status, pal, t)
 			switch {
@@ -526,10 +521,10 @@ func (w *window) fileTree(c *ui.Context) {
 			case w.reloaded[f.Path]:
 				letter = pal.ref
 			}
-			ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(11).FontWeight(700).TextColor(letter).
+			ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(12).TextColor(letter).
 				Width(12).TextAlign(ui.Center).Shrink(0).Tooltip(f.Status.Label())
 		})
-	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label("Changed files")
+	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label(locales.ChangedFiles())
 
 	// The keys move the choice, open and close directories.
 	at := -1
@@ -668,7 +663,7 @@ func (w *window) historyView(c *ui.Context) {
 	}
 	w.historyList.Label = func(i int) string {
 		if entries[i].local {
-			return "Uncommitted changes"
+			return locales.UncommittedChanges()
 		}
 		return entries[i].commit.Subject
 	}
@@ -676,9 +671,9 @@ func (w *window) historyView(c *ui.Context) {
 	list := ui.List(c, &w.historyList, len(entries), func(i int) {
 		focused := w.historyList.FocusWithin(c) || w.focusHistory
 		e := entries[i]
-		row := ui.Row(c).Gap(8).Padding(5, 8).Radius(6).AlignItems(ui.Start).Role(ui.RoleButton)
+		row := ui.Row(c).Gap(8).Padding(5, 8).Radius(6).AlignItems(ui.Start).Role(ui.RoleButton).Cursor(ui.CursorPointer)
 		if e.local {
-			row.Label("Uncommitted changes")
+			row.Label(locales.UncommittedChanges())
 		} else {
 			row.Label(e.commit.Subject)
 		}
@@ -688,9 +683,9 @@ func (w *window) historyView(c *ui.Context) {
 			row.Background(t.Accent).TextColor(t.AccentText)
 			muted, ref = t.AccentText.Alpha(0.75), t.AccentText
 		case i == current:
-			row.Background(ui.RGBA(127, 127, 127, 0.2))
+			row.Background(colRowHover)
 		case row.Hovered():
-			row.Background(ui.RGBA(127, 127, 127, 0.08))
+			row.Background(colChip)
 		}
 		if (row.Pressed() || row.Clicked()) && i != current {
 			if debugFrames {
@@ -700,8 +695,8 @@ func (w *window) historyView(c *ui.Context) {
 		}
 		row.Children(func() {
 			if e.local {
-				ui.Text(c, "local").Font(w.codeFont()).FontSize(12).TextColor(ref).Width(56).Shrink(0)
-				ui.Text(c, "Uncommitted changes").FontSize(12).SingleLine().Grow(1)
+				ui.Text(c, locales.LocalLabel()).Font(w.codeFont()).FontSize(13).TextColor(ref).Width(56).Shrink(0)
+				ui.Text(c, locales.UncommittedChanges()).FontSize(13).SingleLine().Grow(1)
 				return
 			}
 			cm := e.commit
@@ -711,22 +706,22 @@ func (w *window) historyView(c *ui.Context) {
 				when = commitTime{at: now.Truncate(time.Minute), ago: relativeTime(now, cm.Time), full: cm.Time.Format("Mon Jan 2 15:04:05 2006")}
 				w.commitTimes[cm.Hash] = when
 			}
-			ui.Text(c, cm.Short).Font(w.codeFont()).FontSize(12).TextColor(ref).Width(56).Shrink(0)
+			ui.Text(c, cm.Short).Font(w.codeFont()).FontSize(13).TextColor(ref).Width(56).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, cm.Subject).FontSize(12).SingleLine().Tooltip(cm.Subject)
+				ui.Text(c, cm.Subject).FontSize(13).SingleLine().Tooltip(cm.Subject)
 				ui.Row(c).Gap(6).Children(func() {
 					ui.Text(c, cm.Author).FontSize(10).SingleLine().TextColor(muted).Grow(1).MinWidth(0)
 					ui.Text(c, when.ago).FontSize(10).TextColor(muted).Shrink(0).Tooltip(when.full)
 				})
 			})
 		})
-	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label("History")
+	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label(locales.ViewHistory())
 	if w.focusHistory && w.historyList.Focus(c) {
 		w.focusHistory = false
 	}
 	list.Children(func() {
 		if len(entries) == 0 {
-			ui.Text(c, "No matching commits").FontSize(12).TextColor(t.TextMuted).Padding(12)
+			ui.Text(c, locales.NoMatchingCommits()).FontSize(13).TextColor(t.TextMuted).Padding(12)
 		}
 	})
 	if w.historyList.Shortcut(c, 0, ui.KeyDown) {
@@ -769,17 +764,17 @@ func relativeTime(now, t time.Time) string {
 	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
-		return "just now"
+		return locales.TimeNow()
 	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+		return locales.TimeMinutes(fmt.Sprint(int(d / time.Minute)))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+		return locales.TimeHours(fmt.Sprint(int(d / time.Hour)))
 	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
+		return locales.TimeDays(fmt.Sprint(int(d / (24 * time.Hour))))
 	case d < 365*24*time.Hour:
-		return fmt.Sprintf("%dmo ago", int(d/(30*24*time.Hour)))
+		return locales.TimeMonths(fmt.Sprint(int(d / (30 * 24 * time.Hour))))
 	}
-	return fmt.Sprintf("%dy ago", int(d/(365*24*time.Hour)))
+	return locales.TimeYears(fmt.Sprint(int(d / (365 * 24 * time.Hour))))
 }
 
 // sidebarFooter shows the total of the changes, and the Commit button.
@@ -799,15 +794,15 @@ func (w *window) sidebarFooter(c *ui.Context, pal *palette) {
 	}
 	ui.Row(c).MinHeight(40).Padding(6, 10).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(pal.cardBorder).Children(func() {
 		if counted && w.tab == 0 {
-			ui.Row(c).Gap(6).Tooltip("Total change: " + lines(adds, "added") + ", " + lines(dels, "removed")).Children(func() {
-				ui.Text(c, "Total:").FontSize(11).FontWeight(600).TextColor(t.TextMuted)
-				ui.Text(c, "+"+thousands(adds)).Font(w.codeFont()).FontSize(11).FontWeight(600).TextColor(pal.addText)
-				ui.Text(c, "-"+thousands(dels)).Font(w.codeFont()).FontSize(11).FontWeight(600).TextColor(pal.delText)
+			ui.Row(c).Gap(6).Tooltip(locales.TotalChangeTip(locales.AddedLines(adds) + ", " + locales.RemovedLines(dels))).Children(func() {
+				ui.Text(c, locales.SidebarTotal()).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, "+"+thousands(adds)).Font(w.codeFont()).FontSize(12).TextColor(pal.addText)
+				ui.Text(c, "-"+thousands(dels)).Font(w.codeFont()).FontSize(12).TextColor(pal.delText)
 			})
 		}
 		ui.Spacer(c)
 		if canCommit {
-			label := "Commit"
+			label := locales.CommitTitle()
 			if w.commitOpen {
 				label = "Review"
 			}

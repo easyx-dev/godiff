@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/godiff/internal/editor"
 	"github.com/egoist/godiff/internal/git"
 	"github.com/egoist/godiff/internal/highlight"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -93,11 +94,14 @@ type window struct {
 	dragWidth float32
 
 	// The diff surface.
-	rows       []row
-	rowsDirty  bool
-	list       ui.ListState
-	current    int // the file shown at the top of the surface
-	hscroll    map[string]float32
+	rows      []row
+	rowsDirty bool
+	list      ui.ListState
+	current   int // the file shown at the top of the surface
+	hscroll   map[string]float32
+	// hoverFile is the file whose lines the pointer is over, for the
+	// surface's horizontal scrolling; set as the rows are built.
+	hoverFile  *fileState
 	revealedAt time.Time
 	now        time.Time
 	charW      float32
@@ -164,6 +168,16 @@ type window struct {
 	changed   bool
 	signature string
 	help      bool
+
+	// The settings page, and what its inputs hold while it shows.
+	settingsOpen  bool
+	settingsFont  string // the font family chosen, or fontDefault
+	settingsSize  float64
+	settingsLine  float64
+	settingsLang  string // the language chosen, or languageAuto
+	settingsWrap  bool
+	settingsSpace bool
+	settingsFonts []string
 }
 
 var (
@@ -209,6 +223,7 @@ func openWindow(dir string, src source) error {
 		Vibrancy:       mygo.VibrancySidebar,
 		Content:        ui.View(w.view),
 	})
+	setWindowIcon(w.win)
 	windowsMu.Lock()
 	windows = append(windows, w)
 	windowsMu.Unlock()
@@ -288,7 +303,8 @@ func (w *window) applySettings(s Settings) {
 	if old.ShowWhitespace != s.ShowWhitespace {
 		w.load()
 	}
-	if old.DiffStyle != s.DiffStyle || old.WordWrap != s.WordWrap || old.CodeFontSize != s.CodeFontSize {
+	if old.DiffStyle != s.DiffStyle || old.WordWrap != s.WordWrap || old.CodeFontSize != s.CodeFontSize ||
+		old.CodeFontFamily != s.CodeFontFamily || old.CodeLineHeight != s.CodeLineHeight {
 		w.rowsDirty = true
 	}
 }
@@ -929,7 +945,7 @@ func (w *window) openInEditor(path string, line int) {
 	}
 	go func() {
 		if err := editor.Open(w.settings.EditorCommand, w.repo.Root, abs, line); err != nil {
-			mygo.Dialog.Error("Could not open the file", err.Error())
+			mygo.Dialog.Error(locales.ErrOpenFile(), err.Error())
 		}
 	}()
 }

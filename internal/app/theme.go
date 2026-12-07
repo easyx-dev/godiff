@@ -34,8 +34,33 @@ type palette struct {
 	selected   ui.Color // lines chosen with j and k
 	viewed     ui.Color
 	ref        ui.Color // commit hashes and generated files
+	sidebarBg  ui.Color // the sidebar, where the window's material does not show
+	attention  ui.Color // a status with no color of its own
 	syntax     [highlight.NumClasses]ui.Color
 }
+
+// Chrome colors that read the same in a light or a dark appearance: the
+// neutral fills of controls and rows, the blacks of shadows and backdrops,
+// and the whites that mark a badge on a filled control.
+var (
+	colTrack        = ui.RGBA(127, 127, 127, 0.10) // a control's track
+	colTrackStrong  = ui.RGBA(127, 127, 127, 0.12) // the sidebar's
+	colField        = ui.RGBA(127, 127, 127, 0.12) // a search field
+	colChip         = ui.RGBA(127, 127, 127, 0.08) // a chip or row
+	colChipBorder   = ui.RGBA(127, 127, 127, 0.12)
+	colChipBorder2  = ui.RGBA(127, 127, 127, 0.18) // a group's chip
+	colBorderSoft   = ui.RGBA(127, 127, 127, 0.22) // a soft control's outline
+	colBorder       = ui.RGBA(127, 127, 127, 0.45) // an unset check box
+	colRowHover     = ui.RGBA(127, 127, 127, 0.20) // a row under the pointer
+	colHover        = ui.RGBA(127, 127, 127, 0.22) // a control pressed
+	colHoverSoft    = ui.RGBA(127, 127, 127, 0.13)
+	colChecker      = ui.RGBA(127, 127, 127, 0.12) // an image's transparency
+	colOnAccent     = ui.RGBA(255, 255, 255, 0.22) // a badge on a filled control
+	colOnAccentSoft = ui.RGBA(255, 255, 255, 0.20)
+	colOverlay      = ui.RGBA(0, 0, 0, 0.12) // a dialog's backdrop
+	colShadow       = ui.RGBA(0, 0, 0, 0.28)
+	colShadowSoft   = ui.RGBA(0, 0, 0, 0.12)
+)
 
 var (
 	lightPalette = palette{
@@ -65,6 +90,8 @@ var (
 		selected:   ui.RGBA(61, 135, 245, 0.13),
 		viewed:     ui.RGB(31, 122, 68),
 		ref:        ui.Hex("#c56e0e"),
+		sidebarBg:  ui.Hex("#ebebed"),
+		attention:  ui.Hex("#d4a72c"),
 	}
 	darkPalette = palette{
 		appBg:      ui.Hex("#141414"),
@@ -93,6 +120,8 @@ var (
 		selected:   ui.RGBA(90, 150, 255, 0.12),
 		viewed:     ui.RGB(111, 208, 148),
 		ref:        ui.Hex("#eb9a3d"),
+		sidebarBg:  ui.Hex("#262628"),
+		attention:  ui.Hex("#d4a72c"),
 	}
 )
 

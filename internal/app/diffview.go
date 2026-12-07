@@ -8,32 +8,44 @@ import (
 
 	"github.com/egoist/godiff/internal/diff"
 	"github.com/egoist/godiff/internal/highlight"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 // cardRadius rounds the corners of the files' cards.
 const cardRadius = 10
 
+// textSpacing is the tracking of the interface's text, in DIPs.
+const textSpacing = 0.6
+
+// defaultCodeFont is the system's monospaced stack, as ZCode's desktop app
+// names it.
+const defaultCodeFont = `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", monospace`
+
 // codeFont is the family of the code.
 func (w *window) codeFont() string {
 	if w.settings.CodeFontFamily != "" {
 		return w.settings.CodeFontFamily + ", monospace"
 	}
-	return "SF Mono, Menlo, monospace"
+	return defaultCodeFont
 }
 
 func (w *window) codeSize() float32 { return float32(w.settings.CodeFontSize) }
 
-// lineHeight is the height of a line of code: 20 at 13.
+// lineHeight is the height of a line of code: the setting, or one and a
+// half times the font size (21 at 14), as ZCode's leading does.
 func (w *window) lineHeight() float32 {
-	return float32(math.Round(float64(w.codeSize()) * 20 / 13))
+	if h := w.settings.CodeLineHeight; h > 0 {
+		return h
+	}
+	return float32(math.Round(float64(w.codeSize()) * 1.5))
 }
 
 // charWidth is the width of a column of code.
 func (w *window) charWidth(c *ui.Context) float32 {
-	key := fmt.Sprint(w.codeFont(), w.codeSize())
+	key := fmt.Sprint(w.codeFont(), w.codeSize(), textSpacing)
 	if w.charKey != key {
-		width, _ := c.MeasureText(0, ui.Span{Text: strings.Repeat("0", 20), Font: w.codeFont(), Size: w.codeSize()})
+		width, _ := c.MeasureText(0, ui.Span{Text: strings.Repeat("0", 20), Font: w.codeFont(), Size: w.codeSize(), LetterSpacing: textSpacing})
 		w.charW, w.charKey = width/20, key
 	}
 	return w.charW
@@ -79,8 +91,16 @@ func (w *window) diffList(c *ui.Context) {
 		w.updateMatches()
 		w.buildRows()
 	}
-	ui.List(c, &w.list, len(w.rows), func(i int) { w.diffRow(c, pal, i, w.list.FocusWithin(c)) }).
-		Grow(1).Padding(0, 12, 24).Background(pal.appBg).Label("Changes")
+	// The code is one selectable surface: a drag crosses the lines built,
+	// and Cmd+C copies them. The rows are not clickable or focusable, so
+	// the selection reaches every line's text.
+	w.hoverFile = nil
+	list := ui.List(c, &w.list, len(w.rows), func(i int) { w.diffRow(c, pal, i, w.list.FocusWithin(c)) }).
+		Grow(1).Padding(0, 12, 24).Background(pal.appBg).Label(locales.DiffLabel()).
+		Selectable().SelectionColor(pal.selected)
+	if !w.settings.WordWrap {
+		w.surfaceScroll(c, list)
+	}
 
 	// The file at the top follows the scrolling, and the tree with it.
 	first, _ := w.list.Visible()
@@ -94,6 +114,38 @@ func (w *window) diffList(c *ui.Context) {
 			w.selectTreeFile(file)
 		}
 	}
+}
+
+// surfaceScroll scrolls the file under the pointer sideways with the wheel
+// or trackpad, as the rows used to do each for itself: one input handler on
+// the surface leaves the lines' text selectable.
+func (w *window) surfaceScroll(c *ui.Context, list ui.Element) {
+	handle := ui.Local(list, "surface-scroll", func() ui.Handle { return ui.Handle{} })
+	list.Bind(handle)
+	list.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll || math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
+			return false
+		}
+		// The file under the pointer, or the one at the top of the surface
+		// as the pointer settles there.
+		f := w.hoverFile
+		if f == nil && w.current >= 0 && w.current < len(w.files) {
+			f = w.files[w.current]
+		}
+		if f == nil {
+			return false
+		}
+		b := handle.Bounds(c)
+		gutter := w.gutterWidth(c, f)
+		code := b.W - 2*gutter - 40
+		if w.splitFile(f) {
+			code = b.W/2 - gutter - 30
+		}
+		limit := max(float32(f.metrics().maxCols)*w.charWidth(c)-code, 0)
+		w.hscroll[f.Path] = min(max(w.hscroll[f.Path]+ev.DX, 0), limit)
+		w.invalidate()
+		return true
+	})
 }
 
 // revealFile scrolls the surface to a file's card.
@@ -127,7 +179,7 @@ func (w *window) diffRow(c *ui.Context, pal *palette, i int, focused bool) {
 		w.fileHeader(c, pal, int(r.file), f, focused)
 	case rowNote:
 		w.card(c, pal).Padding(10, 16).Background(pal.gapBg).Children(func() {
-			ui.Text(c, w.fileNote(f)).FontSize(12).TextColor(pal.gapText)
+			ui.Text(c, w.fileNote(f)).FontSize(13).TextColor(pal.gapText)
 		})
 	case rowGap:
 		w.gapRow(c, pal, f, r)
@@ -176,25 +228,25 @@ func (w *window) fileHeader(c *ui.Context, pal *palette, idx int, f *fileState, 
 		h.Border(1, t.Accent.Alpha(0.6))
 	}
 	h.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Open in Editor").Disabled(f.Status == diff.Deleted).Chosen() {
+		if m.Item(locales.OpenInEditor()).Disabled(f.Status == diff.Deleted).Chosen() {
 			w.openInEditor(f.Path, firstLine(f))
 		}
-		if m.Item("Copy Path").Chosen() {
+		if m.Item(locales.CopyPath()).Chosen() {
 			c.WriteClipboard(f.Path)
 		}
-		if m.Item("Viewed").Checked(viewed).Chosen() {
+		if m.Item(locales.ViewedLabel()).Checked(viewed).Chosen() {
 			w.setViewed(f, !viewed)
 		}
 		m.Separator()
-		if m.Item("Collapse All").Chosen() {
+		if m.Item(locales.DiffCollapseAll()).Chosen() {
 			w.setAllCollapsed(true)
 		}
-		if m.Item("Expand All").Chosen() {
+		if m.Item(locales.DiffExpandAll()).Chosen() {
 			w.setAllCollapsed(false)
 		}
 	})
 	h.Children(func() {
-		toggle := ui.ButtonBase(c).Gap(8).Grow(1).Shrink(1).MinWidth(0).Height(46).Label(f.Path).Tooltip(f.Path)
+		toggle := ui.ButtonBase(c).Gap(8).Grow(1).Shrink(1).MinWidth(0).Height(46).Label(f.Path).Tooltip(f.Path).Cursor(ui.CursorPointer)
 		if toggle.Clicked() {
 			f.collapsed = !collapsed
 			if !f.collapsed && w.searching() {
@@ -223,39 +275,39 @@ func (w *window) fileHeader(c *ui.Context, pal *palette, idx int, f *fileState, 
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 				ui.RichText(c,
 					ui.Span{Text: f.Dir(), Color: t.TextMuted},
-					ui.Span{Text: f.Name(), Color: pathColor, Weight: 600},
-				).Font(w.codeFont()).FontSize(13).SingleLine()
+					ui.Span{Text: f.Name(), Color: pathColor},
+				).Font(w.codeFont()).FontSize(14).SingleLine()
 				if f.OldPath != f.Path {
-					ui.Text(c, "from "+f.OldPath).Font(w.codeFont()).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, locales.RenamedFrom(f.OldPath)).Font(w.codeFont()).FontSize(12).TextColor(t.TextMuted).SingleLine()
 				}
 			})
 		})
 		// The copy button shows while the pointer is over the header; it
 		// is always built, so that the elements after it keep their state.
-		cp := iconButton(c, iconCopy, "Copy path")
+		cp := iconButton(c, iconCopy, locales.CopyPathTip())
 		if !h.Hovered() && !cp.FocusVisible() {
 			cp.Opacity(0)
 		}
 		if cp.Clicked() {
 			c.WriteClipboard(f.Path)
-			c.Toast("Copied " + f.Name())
+			c.Toast(locales.CopiedFile(f.Name()))
 		}
-		open := iconButton(c, iconOpen, "Open file in editor").Disabled(f.Status == diff.Deleted || f.Directory)
+		open := iconButton(c, iconOpen, locales.OpenInEditorTip()).Disabled(f.Status == diff.Deleted || f.Directory)
 		if f.Status == diff.Deleted {
-			open.Tooltip("Deleted files cannot be opened")
+			open.Tooltip(locales.DeletedCannotOpen())
 		}
 		if open.Clicked() {
 			w.openInEditor(f.Path, firstLine(f))
 		}
 		if countable(f) && (f.Additions > 0 || f.Deletions > 0) {
 			ui.Row(c).Gap(8).Padding(4, 9).Radius(14).Background(pal.pill).Shrink(0).
-				Tooltip(lines(f.Additions, "added") + ", " + lines(f.Deletions, "removed")).Children(func() {
-				ui.Text(c, "+"+thousands(f.Additions)).Font(w.codeFont()).FontSize(12).FontWeight(600).TextColor(pal.addText)
-				ui.Text(c, "-"+thousands(f.Deletions)).Font(w.codeFont()).FontSize(12).FontWeight(600).TextColor(pal.delText)
+				Tooltip(locales.AddedLines(f.Additions) + ", " + locales.RemovedLines(f.Deletions)).Children(func() {
+				ui.Text(c, "+"+thousands(f.Additions)).Font(w.codeFont()).FontSize(13).TextColor(pal.addText)
+				ui.Text(c, "-"+thousands(f.Deletions)).Font(w.codeFont()).FontSize(13).TextColor(pal.delText)
 			})
 		}
 		if f.Generated {
-			ui.Text(c, "Generated").FontSize(11).FontWeight(600).Padding(4, 9).Radius(14).
+			ui.Text(c, locales.GeneratedLabel()).FontSize(12).Padding(4, 9).Radius(14).
 				Background(pal.ref.Alpha(0.15)).TextColor(pal.ref).Shrink(0)
 		}
 		w.viewedButton(c, pal, f, viewed)
@@ -267,7 +319,7 @@ func (w *window) viewedButton(c *ui.Context, pal *palette, f *fileState, viewed 
 	t := c.Theme()
 	on := viewed
 	b := ui.CheckboxBase(c, &on).Gap(7).Height(30).Padding(0, 11).Radius(14).Shrink(0).
-		Border(1, ui.RGBA(127, 127, 127, 0.22)).Label("Viewed")
+		Border(1, colBorderSoft).Label(locales.ViewedLabel()).Cursor(ui.CursorPointer)
 	b.OnClick(func() { w.setViewed(f, on) })
 	if b.Hovered() {
 		b.Background(pal.hover)
@@ -279,12 +331,12 @@ func (w *window) viewedButton(c *ui.Context, pal *palette, f *fileState, viewed 
 		box := ui.Box(c).Size(15, 15).Radius(4).Center()
 		if viewed {
 			box.Background(pal.viewed).Children(func() {
-				ui.Icon(c, iconCheck).FontSize(11).TextColor(pal.codeBg)
+				ui.Icon(c, iconCheck).FontSize(12).TextColor(pal.codeBg)
 			})
 		} else {
-			box.Border(1.5, ui.RGBA(127, 127, 127, 0.45))
+			box.Border(1.5, colBorder)
 		}
-		ui.Text(c, "Viewed").FontSize(12).FontWeight(600).TextColor(map[bool]ui.Color{true: pal.viewed, false: t.Text}[viewed])
+		ui.Text(c, locales.ViewedLabel()).FontSize(13).TextColor(map[bool]ui.Color{true: pal.viewed, false: t.Text}[viewed])
 	})
 }
 
@@ -340,7 +392,7 @@ func (w *window) gapRow(c *ui.Context, pal *palette, f *fileState, r *row) {
 	w.card(c, pal).Height(30).Background(pal.gapBg).Children(func() {
 		ui.Row(c).Width(gutter + 4).Height(30).Shrink(0).Children(func() {
 			button := func(svg *ui.SVG, tip string, action func()) {
-				b := ui.ButtonBase(c).Grow(1).Height(30).Center().Label(tip).Tooltip(tip).TextColor(pal.gapText).Disabled(!can)
+				b := ui.ButtonBase(c).Grow(1).Height(30).Center().Label(tip).Tooltip(tip).TextColor(pal.gapText).Disabled(!can).Cursor(ui.CursorPointer)
 				b.BorderWidth(0, 2, 0, 0).BorderColor(pal.codeBg)
 				if b.Hovered() {
 					b.TextColor(t.Text).Background(pal.hover)
@@ -352,26 +404,23 @@ func (w *window) gapRow(c *ui.Context, pal *palette, f *fileState, r *row) {
 			}
 			switch {
 			case n <= expandStep && first:
-				button(iconArrowUp, "Show the lines above", all)
+				button(iconArrowUp, locales.ShowLinesAbove(), all)
 			case n <= expandStep && last:
-				button(iconArrowDown, "Show the lines below", all)
+				button(iconArrowDown, locales.ShowLinesBelow(), all)
 			case n <= expandStep:
-				button(iconExpand, "Show the lines", all)
+				button(iconExpand, locales.ShowLines(), all)
 			default:
 				if !first {
-					button(iconArrowDown, fmt.Sprintf("Show %d more lines", expandStep), func() { expand(expandStep, 0) })
+					button(iconArrowDown, locales.ShowMoreLines(fmt.Sprint(expandStep)), func() { expand(expandStep, 0) })
 				}
 				if !last {
-					button(iconArrowUp, fmt.Sprintf("Show %d more lines", expandStep), func() { expand(0, expandStep) })
+					button(iconArrowUp, locales.ShowMoreLines(fmt.Sprint(expandStep)), func() { expand(0, expandStep) })
 				}
 			}
 		})
-		label := ui.ButtonBase(c).Padding(0, 12).Height(30).FocusRing(false).Disabled(!can).Children(func() {
-			text := fmt.Sprintf("%d unmodified lines", n)
-			if n == 1 {
-				text = "1 unmodified line"
-			}
-			ui.Text(c, text).FontSize(12).TextColor(pal.gapText)
+		label := ui.ButtonBase(c).Padding(0, 12).Height(30).FocusRing(false).Disabled(!can).Cursor(ui.CursorPointer).Children(func() {
+			text := locales.UnmodifiedLine(n)
+			ui.Text(c, text).FontSize(13).TextColor(pal.gapText)
 		})
 		if label.Hovered() && can {
 			label.Underline()
@@ -389,8 +438,8 @@ func (w *window) gapRow(c *ui.Context, pal *palette, f *fileState, r *row) {
 			}
 		}
 		if n > expandStep {
-			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Disabled(!can).Children(func() {
-				ui.Text(c, "Expand all").FontSize(12).FontWeight(600).TextColor(pal.gapText)
+			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Disabled(!can).Cursor(ui.CursorPointer).Children(func() {
+				ui.Text(c, locales.ExpandAllLabel()).FontSize(13).TextColor(pal.gapText)
 			})
 			if b.Hovered() {
 				b.Background(pal.hover)
@@ -400,7 +449,7 @@ func (w *window) gapRow(c *ui.Context, pal *palette, f *fileState, r *row) {
 			}
 		}
 		if h := r.gap; int(h) < len(f.Hunks) && f.Hunks[h].Section != "" {
-			ui.Text(c, f.Hunks[h].Section).Font(w.codeFont()).FontSize(12).TextColor(pal.gapText).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			ui.Text(c, f.Hunks[h].Section).Font(w.codeFont()).FontSize(13).TextColor(pal.gapText).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		}
 	})
 }
@@ -471,25 +520,6 @@ func (w *window) lineRow(c *ui.Context, pal *palette, f *fileState, r *row) {
 	lh := w.lineHeight()
 	e := w.card(c, pal).AlignItems(ui.Stretch).MinHeight(lh)
 	hs := w.hscroll[f.Path]
-	if !w.settings.WordWrap {
-		handle := ui.Local(e, "input-handle", func() ui.Handle { return ui.Handle{} })
-		e.Bind(handle)
-		charWidth := w.charWidth(c)
-		e.HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind != ui.InputScroll || math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
-				return false
-			}
-			b := handle.Bounds(c)
-			code := b.W - 2*gutter - 40
-			if w.splitFile(f) {
-				code = b.W/2 - gutter - 30
-			}
-			limit := max(float32(f.metrics().maxCols)*charWidth-code, 0)
-			w.hscroll[f.Path] = min(max(w.hscroll[f.Path]+ev.DX, 0), limit)
-			w.invalidate()
-			return true
-		})
-	}
 	if !w.splitFile(f) {
 		s := w.sideOf(f, r, sideNew)
 		sd := sideNew
@@ -530,6 +560,9 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		bg, gutterBg, bar, numColor, wordColor = pal.delBg, pal.delGutter, pal.delBar, pal.delBar, pal.delWord
 	}
 	cell := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Background(bg)
+	if cell.Hovered() {
+		w.hoverFile = f
+	}
 	if w.isSelectedLine(f, s) {
 		cell.Background(blend(bg, pal.selected))
 		gutterBg = blend(gutterBg, pal.selected)
@@ -538,7 +571,7 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		gutterBg = blend(gutterBg, pal.hover.Alpha(0.5))
 	}
 	cell.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Copy Line").Chosen() {
+		if m.Item(locales.CopyLine()).Chosen() {
 			c.WriteClipboard(s.text)
 		}
 		m.Separator()
@@ -546,10 +579,10 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		if sd == sideOld {
 			line = 0
 		}
-		if m.Item("Open in Editor").Disabled(f.Status == diff.Deleted).Chosen() {
+		if m.Item(locales.OpenInEditor()).Disabled(f.Status == diff.Deleted).Chosen() {
 			w.openInEditor(f.Path, line)
 		}
-		if m.Item("Copy Path").Chosen() {
+		if m.Item(locales.CopyPath()).Chosen() {
 			c.WriteClipboard(f.Path)
 		}
 	})
@@ -560,7 +593,7 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 				txt = fmt.Sprint(n)
 			}
 			ui.Text(c, txt).Font(w.codeFont()).FontSize(w.codeSize()-1).FixedLineHeight(lh).TextColor(numColor).
-				Width(width).TextAlign(ui.End).Padding(0, 8, 0, 0).Shrink(0)
+				Width(width).TextAlign(ui.End).Padding(0, 8, 0, 0).Shrink(0).Unselectable()
 		}
 		ui.Row(c).Shrink(0).AlignItems(ui.Start).Background(gutterBg).Children(func() {
 			ui.Box(c).Width(4).AlignSelf(ui.Stretch).Background(bar)
@@ -582,7 +615,7 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		code := ui.Box(c).Grow(1).Basis(0).MinWidth(0).ClipX().Margin(0, 10)
 		code.Children(func() {
 			text := ui.RichText(c, spans...).Font(w.codeFont()).
-				FontSize(w.codeSize()).FixedLineHeight(lh).TextColor(pal.code)
+				FontSize(w.codeSize()).FixedLineHeight(lh).TextColor(pal.code).Cursor(ui.CursorText)
 			if !w.settings.WordWrap {
 				text.NoWrap().AlignSelf(ui.Start).Left(-hs)
 			}
@@ -629,33 +662,33 @@ func blend(base, over ui.Color) ui.Color { return over.Over(base) }
 // side, on a checkerboard for their transparency.
 func (w *window) imageRow(c *ui.Context, pal *palette, f *fileState) {
 	t := c.Theme()
-	pane := func(label string, img *ui.Bitmap, size int, bar ui.Color) {
+	pane := func(label, missing string, img *ui.Bitmap, size int, bar ui.Color) {
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Padding(14).Gap(8).AlignItems(ui.Center).Children(func() {
 			if img == nil {
-				ui.Text(c, "No "+strings.ToLower(label)+" image").FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, missing).FontSize(13).TextColor(t.TextMuted)
 				return
 			}
 			iw, ih := img.Size()
 			scale := min(float32(1), 320/float32(max(ih, 1)))
 			ui.Box(c).Size(float32(iw)*scale, float32(ih)*scale).MaxWidthPercent(100).Radius(4).Border(1, pal.cardBorder).Clip().
-				Stripes(ui.RGBA(127, 127, 127, 0.12), 6, 6, 45).Children(func() {
+				Stripes(colChecker, 6, 6, 45).Children(func() {
 				ui.Image(c, img).Fill()
 			})
 			ui.Row(c).Gap(6).Children(func() {
 				ui.Box(c).Size(8, 8).Radius(4).Background(bar)
-				ui.Textf(c, "%s · %d×%d · %s", label, iw, ih, formatBytes(size)).FontSize(11).TextColor(t.TextMuted)
+				ui.Textf(c, "%s · %d×%d · %s", label, iw, ih, formatBytes(size)).FontSize(12).TextColor(t.TextMuted)
 			})
 		})
 	}
 	w.card(c, pal).AlignItems(ui.Stretch).Children(func() {
 		if f.Status != diff.Added && f.Status != diff.Untracked {
-			pane("Old", f.oldImage, f.oldSize, pal.delBar)
+			pane(locales.OldImage(), locales.NoOldImage(), f.oldImage, f.oldSize, pal.delBar)
 		}
 		if f.Status != diff.Deleted && f.Status != diff.Added && f.Status != diff.Untracked {
 			ui.Box(c).Width(1).Background(pal.cardBorder)
 		}
 		if f.Status != diff.Deleted {
-			pane("New", f.newImage, f.newSize, pal.addBar)
+			pane(locales.NewImage(), locales.NoNewImage(), f.newImage, f.newSize, pal.addBar)
 		}
 	})
 }

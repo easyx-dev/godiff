@@ -9,4 +9,7 @@
 // Main runs the app; the window and its views live here, the repository in
 // internal/git, the patches in internal/diff, and the highlighting in
 // internal/highlight.
+//
+//go:generate go run github.com/egoist/godiff/tools/genicon
+//go:generate go run github.com/egoist/godiff/tools/genassets
 package app

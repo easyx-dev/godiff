@@ -33,6 +33,13 @@ dark mode, menus and vibrancy.
   Directory disclosure and button actions activate on release.
 - **File icons** of each kind of file, in its color, as codiff's file tree
   draws them: the icons of [@pierre/trees](https://www.npmjs.com/package/@pierre/trees).
+- **Settings** (<kbd>⌘,</kbd>): the theme (system, light or dark), the code
+  font, its size and line height, the diff layout, word wrap, whitespace and
+  the language, applied as they change and kept in `godiff.jsonc`.
+- **Select code**: drag across the diff to select the lines, and
+  <kbd>⌘C</kbd> to copy the code. Line numbers are left out.
+- **Chinese and English**: the whole app — its views, command bar, dialogs,
+  menus and shortcuts — in either language, Chinese by default.
 
 ## Usage
 
@@ -66,20 +73,24 @@ last, and **File → Open Recent** lists the ten opened lately.
 | <kbd>⌘⇧O</kbd> | Open the file in your editor |
 | <kbd>⌘R</kbd> | Refresh the changes |
 | <kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> | Code font size |
+| <kbd>⌘,</kbd> | Settings |
 | <kbd>⇧?</kbd> | All the shortcuts |
 
 ## Configuration
 
 Settings live in `~/.godiff/godiff.jsonc` (**Godiff → Open Config File…**),
-with codiff's names, and apply to open windows as the file changes:
+with codiff's names, and apply to open windows as the file changes. The
+**Settings** window (<kbd>⌘,</kbd>) changes them in the app, writing the file:
 
 ```jsonc
 {
   "settings": {
     "codeFontFamily": "",          // e.g. "JetBrains Mono"; empty is SF Mono
     "codeFontSize": 13,
+    "codeLineHeight": 0,           // 0 is derived from the font size
     "diffStyle": "split",          // or "unified"
     "editorCommand": "",           // e.g. "zed {file}:{line}"
+    "language": "zh",              // or "en", "auto" (the system's)
     "sidebarPosition": "left",     // or "right"
     "showWhitespace": false,
     "theme": "system",             // or "light", "dark"
@@ -87,6 +98,11 @@ with codiff's names, and apply to open windows as the file changes:
   }
 }
 ```
+
+The app's messages live in `locales/en.json` and `locales/zh-Hans.json`, from
+which `go tool mygo generate` writes the typed accessors in
+`locales/catalog_gen.go` (committed, so `go build` and `go test` need no CLI).
+`mygo`'s own controls and menus say the same language.
 
 Files open in `$GODIFF_EDITOR` or `editorCommand` (`{file}`, `{line}` and
 `{repo}` are replaced), else VS Code, else the app the system opens them with.
@@ -99,9 +115,18 @@ go tool mygo dev          # the app, rebuilt as you edit
 go build ./...            # the command and every package
 go test ./...             # including the views, run without a window
 go tool mygo build        # Godiff.app and a disk image in build/
-go run ./tools/genicon    # render resources/icon.svg to the app icon
+go generate ./...         # the app icon: resources/icon.svg → internal/app/icon.png,
+                          # and the macOS asset catalog icon/Assets.car
+go tool mygo generate     # the accessors of locales/*.json
+go tool mygo i18n check   # check the catalogs
 go run ./tools/genfileicons <@pierre/trees package>  # update the file icons
 ```
+
+`go generate` renders `resources/icon.svg` to the embedded `internal/app/icon.png`
+with `tools/genicon`, then builds `icon/Assets.car` from it with Xcode's `actool`
+through `tools/genassets`; both outputs are committed, so `go build` and a build
+without Xcode need neither. `mygo.json` names the PNG as the app's `icon` and the
+catalog as `macos.icon`.
 
 `GODIFF_SNAPSHOTS=<dir> go test ./internal/app` saves PNGs of the views the
 tests drive, and
@@ -128,6 +153,9 @@ The code is in a few parts:
   history, commits, generated files, file contents (`git cat-file --batch`).
 - `internal/diff`: parsing patches, and word-level differences.
 - `internal/highlight`: syntax highlighting with Chroma.
+- `locales`: the app's messages, in English and Chinese, and the accessors
+  `go tool mygo generate` writes from them. `tools`: `genicon` and
+  `genassets` (the app icon and the macOS catalog), `genfileicons`.
 - `internal/fileicon`: the file icons of @pierre/trees, and `internal/proc`
   the process details of each platform.
 

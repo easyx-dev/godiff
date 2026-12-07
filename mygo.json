@@ -3,6 +3,14 @@
   "identifier": "dev.egoist.godiff",
   "version": "0.1.0",
   "copyright": "© 2026 EGOIST",
+  "icon": "internal/app/icon.png",
+  "i18n": {
+    "dir": "locales",
+    "source": "en"
+  },
   "main": "./cmd/godiff",
+  "macos": {
+    "icon": "icon/Assets.car"
+  },
   "out": "build"
 }

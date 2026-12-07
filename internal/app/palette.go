@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/godiff/internal/config"
 	"github.com/egoist/godiff/internal/editor"
+	"github.com/egoist/godiff/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -23,55 +24,56 @@ func (w *window) commands() []command {
 	if w.current >= 0 && w.current < len(w.files) {
 		selected = w.files[w.current].Path
 	}
-	layout := "Switch to Unified"
+	layout := locales.CmdSwitchToUnified()
 	if !w.split() {
-		layout = "Switch to Split"
+		layout = locales.CmdSwitchToSplit()
 	}
-	wrap := "Enable Word Wrap"
+	wrap := locales.CmdEnableWordWrap()
 	if w.settings.WordWrap {
-		wrap = "Disable Word Wrap"
+		wrap = locales.CmdDisableWordWrap()
 	}
-	whitespace := "Show Whitespace Changes"
+	whitespace := locales.CmdShowWhitespace()
 	if w.settings.ShowWhitespace {
-		whitespace = "Hide Whitespace Changes"
+		whitespace = locales.CmdHideWhitespace()
 	}
 	return []command{
-		{title: "Focus File Filter", keys: "⌘P", run: w.focusFilter},
-		{title: "Find in Diffs", keys: "⌘F", run: func() { w.finding = true }},
-		{title: "Open Commit", hint: "Review a commit", run: func() { w.openDialog(dialogCommit) }},
-		{title: "Open Branch", hint: "Compare with a branch", run: func() { w.openDialog(dialogBranch) }},
-		{title: "Open Folder", keys: "⌘O", run: openFolder},
-		{title: "Show File Tree", run: func() { w.tab, w.sidebarShown = 0, true }},
-		{title: "Show History", run: func() { w.tab, w.sidebarShown = 1, true }},
-		{title: "Group Files by Kind", run: func() { w.setGrouping(groupKind) }},
-		{title: "Ungroup Files", run: func() { w.setGrouping(groupNone) }},
-		{title: "Show Uncommitted Changes", run: func() { w.setSource(w.launchWorkTree()) }},
-		{title: "Commit…", run: func() {
+		{title: locales.CmdFocusFilter(), keys: "⌘P", run: w.focusFilter},
+		{title: locales.EditFindInDiffs(), keys: "⌘F", run: func() { w.finding = true }},
+		{title: locales.CmdOpenCommit(), hint: locales.CmdOpenCommitHint(), run: func() { w.openDialog(dialogCommit) }},
+		{title: locales.CmdOpenBranch(), hint: locales.CmdOpenBranchHint(), run: func() { w.openDialog(dialogBranch) }},
+		{title: locales.CmdOpenFolder(), keys: "⌘O", run: openFolder},
+		{title: locales.CmdShowFiles(), run: func() { w.tab, w.sidebarShown = 0, true }},
+		{title: locales.CmdShowHistory(), run: func() { w.tab, w.sidebarShown = 1, true }},
+		{title: locales.CmdGroupByKind(), run: func() { w.setGrouping(groupKind) }},
+		{title: locales.CmdUngroup(), run: func() { w.setGrouping(groupNone) }},
+		{title: locales.CmdWorkingTree(), run: func() { w.setSource(w.launchWorkTree()) }},
+		{title: locales.FileCommit(), run: func() {
 			if w.source.kind == sourceWorkingTree && !w.commitOpen {
 				w.toggleCommit()
 			}
 		}},
-		{title: "Toggle Viewed", hint: selected, run: func() {
+		{title: locales.CmdToggleViewed(), hint: selected, run: func() {
 			if w.current >= 0 && w.current < len(w.files) {
 				f := w.files[w.current]
 				w.setViewed(f, !w.isViewed(f))
 			}
 		}},
-		{title: "Open File in Editor", hint: selected, keys: "⌘⇧O", run: w.openCurrent},
-		{title: "Toggle Sidebar", keys: "⌘⇧B", run: w.toggleSidebar},
-		{title: "Collapse All Files", run: func() { w.setAllCollapsed(true) }},
-		{title: "Expand All Files", run: func() { w.setAllCollapsed(false) }},
-		{title: "Toggle Diff Layout", hint: layout, run: toggleLayout},
-		{title: "Toggle Word Wrap", hint: wrap, keys: "⌥Z", run: toggleWrap},
-		{title: "Toggle Whitespace", hint: whitespace, run: func() {
+		{title: locales.FileOpenInEditor(), hint: selected, keys: "⌘⇧O", run: w.openCurrent},
+		{title: locales.ViewToggleSidebar(), keys: "⌘⇧B", run: w.toggleSidebar},
+		{title: locales.DiffCollapseAll(), run: func() { w.setAllCollapsed(true) }},
+		{title: locales.DiffExpandAll(), run: func() { w.setAllCollapsed(false) }},
+		{title: locales.CmdToggleLayout(), hint: layout, run: toggleLayout},
+		{title: locales.CmdToggleWordWrap(), hint: wrap, keys: "⌥Z", run: toggleWrap},
+		{title: locales.CmdToggleWhitespace(), hint: whitespace, run: func() {
 			cfg.Update(func(s *Settings) { s.ShowWhitespace = !s.ShowWhitespace })
 		}},
-		{title: "Increase Code Font Size", keys: "⌘+", run: func() { changeFontSize(1) }},
-		{title: "Decrease Code Font Size", keys: "⌘-", run: func() { changeFontSize(-1) }},
-		{title: "Reset Code Font Size", keys: "⌘0", run: func() { changeFontSize(0) }},
-		{title: "Open Config File", run: openConfig},
-		{title: "Refresh Changes", keys: "⌘R", run: w.refresh},
-		{title: "Keyboard Shortcuts", keys: "⇧?", run: func() { w.help = true }},
+		{title: locales.CmdIncreaseFont(), keys: "⌘+", run: func() { changeFontSize(1) }},
+		{title: locales.CmdDecreaseFont(), keys: "⌘-", run: func() { changeFontSize(-1) }},
+		{title: locales.CmdResetFont(), keys: "⌘0", run: func() { changeFontSize(0) }},
+		{title: locales.AppSettings(), keys: "⌘,", run: w.openSettings},
+		{title: locales.CmdOpenConfig(), run: openConfig},
+		{title: locales.ViewRefreshChanges(), keys: "⌘R", run: w.refresh},
+		{title: locales.MenuKeyboardShortcuts(), keys: "⇧?", run: func() { w.help = true }},
 	}
 }
 
@@ -102,7 +104,7 @@ func openConfig() {
 	path := cfg.Ensure()
 	go func() {
 		if err := editor.Open(cfg.Get().EditorCommand, "", path, 0); err != nil {
-			mygo.Dialog.Error("Could not open the config file", err.Error())
+			mygo.Dialog.Error(locales.ErrOpenConfigFile(), err.Error())
 		}
 	}()
 }
@@ -150,12 +152,12 @@ func (w *window) palette(c *ui.Context) {
 		cmds[i].run()
 	}
 	ui.DialogBase(c, &w.paletteOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.12)).Justify(ui.Start).Padding(120, 0, 0, 0)
+		backdrop.Background(colOverlay).Justify(ui.Start).Padding(120, 0, 0, 0)
 		panel.Width(560).MaxHeight(440).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).
-			Shadow(0, 20, 60, 0, ui.RGBA(0, 0, 0, 0.28)).Clip().Label("Command bar")
+			Shadow(0, 20, 60, 0, colShadow).Clip().Label(locales.KeyCommandBar())
 		ui.Row(c).Padding(10, 14).Gap(10).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
 			ui.Icon(c, iconCommand).FontSize(16).TextColor(t.TextMuted)
-			input := ui.TextInputBase(c, &w.paletteQuery).Placeholder("Type a command…").Label("Command").FontSize(15).Grow(1).AutoFocus()
+			input := ui.TextInputBase(c, &w.paletteQuery).Placeholder(locales.PalettePlaceholder()).Label("Command").FontSize(15).Grow(1).AutoFocus()
 			if input.Changed() {
 				w.paletteRow = 0
 			}
@@ -185,9 +187,9 @@ func (w *window) palette(c *ui.Context) {
 				run(i)
 			}
 			item.Children(func() {
-				ui.Text(c, cmd.title).FontSize(13).Shrink(0)
+				ui.Text(c, cmd.title).FontSize(14).Shrink(0)
 				if cmd.hint != "" {
-					hint := ui.Text(c, cmd.hint).FontSize(12).SingleLine().Shrink(1).MinWidth(0)
+					hint := ui.Text(c, cmd.hint).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
 					if i != w.paletteRow {
 						hint.TextColor(t.TextMuted)
 					} else {
@@ -196,9 +198,9 @@ func (w *window) palette(c *ui.Context) {
 				}
 				ui.Spacer(c)
 				if cmd.keys != "" {
-					k := ui.Text(c, cmd.keys).FontSize(11).Padding(2, 6).Radius(5).Shrink(0)
+					k := ui.Text(c, cmd.keys).FontSize(12).Padding(2, 6).Radius(5).Shrink(0)
 					if i == w.paletteRow {
-						k.Background(ui.RGBA(255, 255, 255, 0.2))
+						k.Background(colOnAccentSoft)
 					} else {
 						k.Background(pal.pill).TextColor(t.TextMuted)
 					}
@@ -206,7 +208,7 @@ func (w *window) palette(c *ui.Context) {
 			})
 		}).Padding(6).MaxHeight(380).Children(func() {
 			if len(cmds) == 0 {
-				ui.Text(c, "No matching commands").FontSize(13).TextColor(t.TextMuted).Padding(12)
+				ui.Text(c, locales.PaletteNoMatch()).FontSize(14).TextColor(t.TextMuted).Padding(12)
 			}
 		})
 	})
@@ -249,14 +251,18 @@ func (w *window) sourceDialog(c *ui.Context) {
 	if w.dialog == dialogNone {
 		return
 	}
-	title, desc, label, placeholder := "Open Commit", "Review a commit by SHA or revision, such as HEAD~1.", "Commit", "HEAD~1 or a commit SHA"
+	title, desc, label, placeholder := locales.CmdOpenCommit(), locales.DialogOpenCommitDesc(), locales.DialogCommitLabel(), locales.DialogCommitPlaceholder()
 	if w.dialog == dialogBranch {
-		title, desc, label, placeholder = "Open Branch", "Compare the current working tree with a branch.", "Branch name", "main"
+		title, desc, label, placeholder = locales.CmdOpenBranch(), locales.DialogOpenBranchDesc(), locales.DialogBranchLabel(), locales.DialogBranchPlaceholder()
 	}
 	open := func() {
 		v := strings.TrimSpace(w.dialogValue)
 		if v == "" {
-			w.dialogErr = "Enter a " + strings.ToLower(label) + "."
+			if w.dialog == dialogBranch {
+				w.dialogErr = locales.DialogEnterBranch()
+			} else {
+				w.dialogErr = locales.DialogEnterCommit()
+			}
 			return
 		}
 		if w.dialogBusy {
@@ -274,7 +280,7 @@ func (w *window) sourceDialog(c *ui.Context) {
 				}
 				switch {
 				case err != nil && kind == dialogBranch:
-					w.dialogErr = "Branch \"" + v + "\" does not exist in this repository."
+					w.dialogErr = locales.DialogBranchMissing(v)
 				case err != nil:
 					w.dialogErr = err.Error()
 				case kind == dialogCommit:
@@ -290,8 +296,8 @@ func (w *window) sourceDialog(c *ui.Context) {
 	ui.Modal(c, &w.dialogOpen, func() {
 		ui.Column(c).Width(420).Gap(14).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(16).Bold()
-				ui.Text(c, desc).FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, title).FontSize(16)
+				ui.Text(c, desc).FontSize(14).TextColor(t.TextMuted)
 			})
 			ui.Field(c, label, func() {
 				if ui.TextInput(c, &w.dialogValue).Placeholder(placeholder).Font(w.codeFont()).AutoFocus().Submitted() {
@@ -299,12 +305,12 @@ func (w *window) sourceDialog(c *ui.Context) {
 				}
 			}).Error(w.dialogErr)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "Cancel").Clicked() {
+				if ui.Button(c, locales.DialogCancel()).Clicked() {
 					w.dialogOpen = false
 				}
-				label := "Open"
+				label := locales.DialogOpen()
 				if w.dialogBusy {
-					label = "Opening…"
+					label = locales.DialogOpening()
 				}
 				if ui.PrimaryButton(c, label).Disabled(w.dialogBusy).Clicked() {
 					open()
@@ -324,27 +330,27 @@ func (w *window) shortcutsHelp(c *ui.Context) {
 		title string
 		keys  [][2]string
 	}{
-		{"Navigation", [][2]string{{"Command bar", "⌘K"}, {"Filter files", "⌘P"}, {"Next hunk", "J"}, {"Previous hunk", "K"},
-			{"Toggle sidebar", "⌘⇧B"}, {"Toggle word wrap", "⌥Z"}, {"Open file in editor", "⌘⇧O"}, {"Refresh changes", "⌘R"}}},
-		{"Search", [][2]string{{"Find in diffs", "⌘F"}, {"Next match", "↩"}, {"Previous match", "⇧↩"}, {"Close search", "Esc"}}},
-		{"Code", [][2]string{{"Bigger text", "⌘+"}, {"Smaller text", "⌘-"}, {"Actual size", "⌘0"}}},
+		{locales.ShortcutsNavigation(), [][2]string{{locales.KeyCommandBar(), "⌘K"}, {locales.FilterFiles(), "⌘P"}, {locales.KeyNextHunk(), "J"}, {locales.KeyPreviousHunk(), "K"},
+			{locales.KeyToggleSidebar(), "⌘⇧B"}, {locales.KeyToggleWordWrap(), "⌥Z"}, {locales.OpenInEditorTip(), "⌘⇧O"}, {locales.KeyRefreshChanges(), "⌘R"}}},
+		{locales.ShortcutsSearch(), [][2]string{{locales.FindInDiffs(), "⌘F"}, {locales.KeyNextMatch(), "↩"}, {locales.KeyPreviousMatch(), "⇧↩"}, {locales.KeyCloseSearch(), "Esc"}}},
+		{locales.ShortcutsCode(), [][2]string{{locales.KeyBiggerText(), "⌘+"}, {locales.KeySmallerText(), "⌘-"}, {locales.KeyActualSize(), "⌘0"}}},
 	}
 	ui.Modal(c, &w.help, func() {
 		ui.Column(c).Width(620).Gap(16).Children(func() {
 			ui.Row(c).Children(func() {
-				ui.Text(c, "Keyboard Shortcuts").FontSize(15).Bold().Grow(1)
-				if ui.Button(c, "Done").Clicked() {
+				ui.Text(c, locales.MenuKeyboardShortcuts()).FontSize(15).Grow(1)
+				if ui.Button(c, locales.SettingsDone()).Clicked() {
 					w.help = false
 				}
 			})
 			ui.Grid(c).Columns(2).GapX(28).GapY(14).Children(func() {
 				for _, g := range groups {
 					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, strings.ToUpper(g.title)).FontSize(11).FontWeight(600).LetterSpacing(0.6).TextColor(t.TextMuted)
+						ui.Text(c, strings.ToUpper(g.title)).FontSize(12).TextColor(t.TextMuted)
 						for _, k := range g.keys {
 							ui.Row(c).MinHeight(26).Children(func() {
-								ui.Text(c, k[0]).FontSize(13).Grow(1)
-								ui.Text(c, k[1]).FontSize(11).Padding(2, 6).Radius(5).Background(paletteFor(t).pill)
+								ui.Text(c, k[0]).FontSize(14).Grow(1)
+								ui.Text(c, k[1]).FontSize(12).Padding(2, 6).Radius(5).Background(paletteFor(t).pill)
 							})
 						}
 					})
