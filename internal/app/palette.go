@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/godiff/internal/config"
+	"github.com/egoist/godiff/internal/editor"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -89,7 +91,7 @@ func toggleWrap() { cfg.Update(func(s *Settings) { s.WordWrap = !s.WordWrap }) }
 func changeFontSize(delta int) {
 	cfg.Update(func(s *Settings) {
 		if delta == 0 {
-			s.CodeFontSize = defaultSettings().CodeFontSize
+			s.CodeFontSize = config.DefaultSettings().CodeFontSize
 		} else {
 			s.CodeFontSize += delta
 		}
@@ -97,9 +99,9 @@ func changeFontSize(delta int) {
 }
 
 func openConfig() {
-	path := cfg.ensure()
+	path := cfg.Ensure()
 	go func() {
-		if err := openEditor(cfg.Get().EditorCommand, "", path, 0); err != nil {
+		if err := editor.Open(cfg.Get().EditorCommand, "", path, 0); err != nil {
 			mygo.Dialog.Error("Could not open the config file", err.Error())
 		}
 	}()

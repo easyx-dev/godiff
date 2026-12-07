@@ -345,7 +345,7 @@ func (w *window) toggleSidebar() {
 	if w.sidebarShown && w.sidebarWidth < sidebarMin {
 		w.sidebarWidth = sidebarDefault
 	}
-	go state.setLayout(w.sidebarWidth, w.sidebarShown)
+	go state.SetLayout(w.sidebarWidth, w.sidebarShown)
 }
 
 // searchInput is a field filtering a list, as the search fields of
@@ -837,7 +837,7 @@ func (w *window) sidebarResizer(c *ui.Context, pal *palette) {
 			}
 		} else {
 			if w.dragWidth != 0 && w.dragWidth != w.sidebarWidth {
-				go state.setLayout(w.sidebarWidth, w.sidebarShown)
+				go state.SetLayout(w.sidebarWidth, w.sidebarShown)
 			}
 			w.dragWidth = w.sidebarWidth
 		}

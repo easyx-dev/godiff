@@ -1,4 +1,6 @@
-package app
+// Package cli installs the godiff command and reads the options the
+// launcher passes to it.
+package cli
 
 import (
 	"fmt"
@@ -10,9 +12,9 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// takeCwd takes the --cwd option out of a command line: the directory the
+// TakeCwd takes the --cwd option out of a command line: the directory the
 // godiff command ran in, which `open` does not pass on.
-func takeCwd(args []string, wd string) ([]string, string) {
+func TakeCwd(args []string, wd string) ([]string, string) {
 	out := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--cwd" && i+1 < len(args) {
@@ -44,9 +46,9 @@ func appBundle() string {
 	return ""
 }
 
-// cliScript is the godiff command: it opens the app on the repository it
+// script is the godiff command: it opens the app on the repository it
 // runs in, as codiff's terminal helper does.
-func cliScript() string {
+func script() string {
 	if bundle := appBundle(); bundle != "" && runtime.GOOS == "darwin" {
 		return fmt.Sprintf("#!/bin/sh\n# Reviews the changes of the Git repository here with Godiff.\nexec open -n -a %q --args --cwd \"$PWD\" \"$@\"\n", bundle)
 	}
@@ -54,8 +56,8 @@ func cliScript() string {
 	return fmt.Sprintf("#!/bin/sh\n# Reviews the changes of the Git repository here with Godiff.\n%q --cwd \"$PWD\" \"$@\" >/dev/null 2>&1 &\n", exe)
 }
 
-// installCLI writes the godiff command into a directory of the PATH.
-func installCLI() {
+// Install writes the godiff command into a directory of the PATH.
+func Install() {
 	go func() {
 		home, _ := os.UserHomeDir()
 		dirs := []string{"/usr/local/bin", "/opt/homebrew/bin", filepath.Join(home, ".local", "bin")}
@@ -66,7 +68,7 @@ func installCLI() {
 			}
 			os.MkdirAll(dir, 0o755)
 			path := filepath.Join(dir, "godiff")
-			if err := os.WriteFile(path, []byte(cliScript()), 0o755); err != nil {
+			if err := os.WriteFile(path, []byte(script()), 0o755); err != nil {
 				errs = append(errs, err.Error())
 				continue
 			}

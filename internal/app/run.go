@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/godiff/internal/cli"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -67,7 +68,7 @@ func closeWelcome() {
 func open(req request, fromUser bool) {
 	if !fromUser {
 		// Started from Finder or the Dock: the repository of last time.
-		if recent := state.recent(); len(recent) > 0 && openWindow(recent[0], source{}) == nil {
+		if recent := state.Recent(); len(recent) > 0 && openWindow(recent[0], source{}) == nil {
 			return
 		}
 	}
@@ -80,7 +81,7 @@ func open(req request, fromUser bool) {
 // command line or the one opened last, and the app menu around them.
 func Main() {
 	wd, _ := os.Getwd()
-	args, dir := takeCwd(os.Args[1:], wd)
+	args, dir := cli.TakeCwd(os.Args[1:], wd)
 	req, err := parseArgs(args, dir)
 	if err == errHelp {
 		fmt.Print(usage)
@@ -107,7 +108,7 @@ func Main() {
 		if len(args) > 0 {
 			args = args[1:]
 		}
-		args, workingDir = takeCwd(args, workingDir)
+		args, workingDir = cli.TakeCwd(args, workingDir)
 		req, err := parseArgs(args, workingDir)
 		if err != nil {
 			go mygo.Dialog.Error("Godiff", err.Error())
@@ -118,7 +119,7 @@ func Main() {
 	mygo.App.OnOpenFile(func(path string) {
 		go open(request{dir: path}, true)
 	})
-	state.open() // before the menu, which lists the recent repositories
+	state.Open() // before the menu, which lists the recent repositories
 	applyTheme(cfg.Get())
 	mygo.App.SetMenu(buildMenu())
 	cfg.OnChange(func(s Settings) {
@@ -164,7 +165,7 @@ func Main() {
 		if debugFrames {
 			go watchMainThread()
 		}
-		cfg.watch()
+		cfg.Watch()
 		go func() {
 			open(req, fromUser)
 			launched.Store(true)

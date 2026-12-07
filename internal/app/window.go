@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/godiff/internal/diff"
+	"github.com/egoist/godiff/internal/editor"
 	"github.com/egoist/godiff/internal/git"
 	"github.com/egoist/godiff/internal/highlight"
 	"github.com/egoist/mygo"
@@ -237,7 +238,7 @@ func openWindow(dir string, src source) error {
 // newWindow makes the state of a window reviewing a source of a
 // repository.
 func newWindow(repo *git.Repo, src source) *window {
-	width, shown := state.layout()
+	width, shown := state.Layout()
 	w := &window{
 		repo:         repo,
 		launch:       src,
@@ -246,7 +247,7 @@ func newWindow(repo *git.Repo, src source) *window {
 		sidebarShown: shown,
 		sidebarWidth: width,
 		historyLimit: historyPage,
-		viewed:       state.viewed(viewedKey(repo.Root, src)),
+		viewed:       state.Viewed(viewedKey(repo.Root, src)),
 		hscroll:      map[string]float32{},
 		closedDirs:   map[string]bool{},
 		commitTimes:  map[string]commitTime{},
@@ -387,7 +388,7 @@ func (w *window) switchTo(src source) {
 	if w.viewed == nil {
 		w.viewed = map[string]string{}
 		if key := viewedKey(w.repo.Root, src); key != "" {
-			w.viewed = state.viewed(key)
+			w.viewed = state.Viewed(key)
 		}
 	}
 	w.source = src
@@ -648,7 +649,7 @@ func (w *window) setViewed(f *fileState, viewed bool) {
 	// Only the work tree's and branches' files are remembered: commits
 	// do not change.
 	if key := viewedKey(w.repo.Root, w.source); key != "" {
-		go state.setViewed(key, f.Path, fp)
+		go state.SetViewed(key, f.Path, fp)
 	}
 	f.collapsed = viewed
 	w.rowsDirty = true
@@ -927,7 +928,7 @@ func (w *window) openInEditor(path string, line int) {
 		line = 0
 	}
 	go func() {
-		if err := openEditor(w.settings.EditorCommand, w.repo.Root, abs, line); err != nil {
+		if err := editor.Open(w.settings.EditorCommand, w.repo.Root, abs, line); err != nil {
 			mygo.Dialog.Error("Could not open the file", err.Error())
 		}
 	}()

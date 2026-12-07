@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/godiff/internal/config"
 	"github.com/egoist/godiff/internal/git"
 	"github.com/egoist/mygo/ui"
 )
@@ -20,8 +21,7 @@ import (
 func TestMain(m *testing.M) {
 	// Keep the user's settings out of the tests, and the tests' out of them.
 	dir, _ := os.MkdirTemp("", "godiff-config")
-	cfg.path = filepath.Join(dir, "godiff.jsonc")
-	cfg.settings = defaultSettings()
+	cfg = config.Open(filepath.Join(dir, "godiff.jsonc"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -94,7 +94,7 @@ func newTestWindow(t *testing.T, dir string) (*window, *ui.Tester) {
 		t.Fatal(err)
 	}
 	w := newWindow(repo, source{})
-	w.settings = defaultSettings()
+	w.settings = config.DefaultSettings()
 	w.sidebarShown, w.sidebarWidth = true, sidebarDefault
 	w.load()
 	w.loadHistory()
@@ -467,7 +467,7 @@ func TestBranchCompare(t *testing.T) {
 	first := strings.TrimSpace(gitIn(t, dir, "rev-list", "--max-parents=0", "HEAD"))
 	gitIn(t, dir, "branch", "base", first)
 	w := newWindow(repo, source{kind: sourceBranch, ref: "base"})
-	w.settings = defaultSettings()
+	w.settings = config.DefaultSettings()
 	w.load()
 	paths := map[string]bool{}
 	for _, f := range w.files {

@@ -1,4 +1,5 @@
-package app
+// Package editor opens a file at a line in the user's editor.
+package editor
 
 import (
 	"errors"
@@ -16,11 +17,11 @@ import (
 
 var editorArgs = regexp.MustCompile(`"[^"]+"|'[^']+'|\S+`)
 
-// openEditor opens a file at a line in the user's editor: the command of
+// Open opens a file at a line in the user's editor: the command of
 // $GODIFF_EDITOR or the settings, where {file}, {line} and {repo} stand
 // for the file, the line and the repository, else VS Code, else the app
 // the system opens the file with.
-func openEditor(command, repo, file string, line int) error {
+func Open(command, repo, file string, line int) error {
 	lineText := ""
 	if line > 0 {
 		lineText = strconv.Itoa(line)

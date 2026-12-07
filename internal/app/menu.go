@@ -3,6 +3,7 @@ package app
 import (
 	"runtime"
 
+	"github.com/egoist/godiff/internal/cli"
 	"github.com/egoist/mygo"
 )
 
@@ -40,7 +41,7 @@ func buildMenu() *mygo.Menu {
 			{Role: mygo.RoleAbout},
 			mygo.Separator(),
 			{Label: "Open Config File…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},
-			{Label: "Install Command Line Tool…", Hidden: runtime.GOOS == "windows", Click: func(*mygo.MenuItem, *mygo.Window) { installCLI() }},
+			{Label: "Install Command Line Tool…", Hidden: runtime.GOOS == "windows", Click: func(*mygo.MenuItem, *mygo.Window) { cli.Install() }},
 			mygo.Separator(),
 			{Role: mygo.RoleServices},
 			mygo.Separator(),
@@ -178,7 +179,7 @@ func openFolder() {
 // Recent.
 func recentMenuItems() []*mygo.MenuItem {
 	var items []*mygo.MenuItem
-	for _, root := range state.recent() {
+	for _, root := range state.Recent() {
 		items = append(items, &mygo.MenuItem{Label: abbreviateHome(root), ToolTip: root, Click: func(*mygo.MenuItem, *mygo.Window) {
 			go openRecent(root)
 		}})
@@ -187,7 +188,7 @@ func recentMenuItems() []*mygo.MenuItem {
 		items = append(items, mygo.Separator())
 	}
 	return append(items, &mygo.MenuItem{Label: "Clear Menu", Disabled: len(items) == 0, Click: func(*mygo.MenuItem, *mygo.Window) {
-		state.clearRecent()
+		state.ClearRecent()
 		mygo.App.SetMenu(buildMenu())
 	}})
 }
@@ -203,7 +204,7 @@ func openRecent(root string) {
 
 // noteRecent puts a repository first in File → Open Recent.
 func noteRecent(root string) {
-	if state.addRecent(root) {
+	if state.AddRecent(root) {
 		mygo.RunOnMain(func() { mygo.App.SetMenu(buildMenu()) })
 	}
 }

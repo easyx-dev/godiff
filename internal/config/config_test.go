@@ -1,4 +1,4 @@
-package app
+package config
 
 import (
 	"fmt"
@@ -7,27 +7,27 @@ import (
 )
 
 func TestRecent(t *testing.T) {
-	s := &store{}
+	s := &Store{}
 	for i := range maxRecent + 2 {
-		s.addRecent(fmt.Sprintf("/repo%d", i))
+		s.AddRecent(fmt.Sprintf("/repo%d", i))
 	}
-	got := s.recent()
+	got := s.Recent()
 	if len(got) != maxRecent || got[0] != fmt.Sprintf("/repo%d", maxRecent+1) {
 		t.Fatalf("got %v", got)
 	}
 	// Opening one again brings it first, once.
-	if !s.addRecent("/repo5") {
+	if !s.AddRecent("/repo5") {
 		t.Error("moving a repository first changed nothing")
 	}
-	if s.addRecent("/repo5") {
+	if s.AddRecent("/repo5") {
 		t.Error("the first repository changed the list")
 	}
-	got = s.recent()
+	got = s.Recent()
 	if got[0] != "/repo5" || len(got) != maxRecent || slices.Index(got[1:], "/repo5") >= 0 {
 		t.Errorf("got %v", got)
 	}
-	s.clearRecent()
-	if len(s.recent()) != 0 {
+	s.ClearRecent()
+	if len(s.Recent()) != 0 {
 		t.Error("the list was not cleared")
 	}
 }
