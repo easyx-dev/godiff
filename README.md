@@ -37,7 +37,7 @@ dark mode, menus and vibrancy.
 ## Usage
 
 ```sh
-go run . [<commit> | <branch>] [<path>]
+go run ./cmd/godiff [<commit> | <branch>] [<path>]
 ```
 
 - `godiff` reviews the uncommitted changes of the repository you are in.
@@ -94,14 +94,17 @@ Files open in `$GODIFF_EDITOR` or `editorCommand` (`{file}`, `{line}` and
 ## Development
 
 ```sh
+go run ./cmd/godiff       # run the app once, without rebuilding as you edit
 go tool mygo dev          # the app, rebuilt as you edit
+go build ./...            # the command and every package
 go test ./...             # including the views, run without a window
 go tool mygo build        # Godiff.app and a disk image in build/
 go run ./tools/genicon    # render resources/icon.svg to the app icon
 go run ./tools/genfileicons <@pierre/trees package>  # update the file icons
 ```
 
-`GODIFF_SNAPSHOTS=<dir> go test .` saves PNGs of the views the tests drive, and
+`GODIFF_SNAPSHOTS=<dir> go test ./internal/app` saves PNGs of the views the
+tests drive, and
 `GODIFF_CAPTURE=<file.png>` makes the app save a picture of its window once
 loaded, then quit. `GODIFF_DEBUG=1` logs every git command with its duration, the
 frames that take more than 4ms to build, and whenever the main thread keeps
@@ -111,13 +114,22 @@ installed app, which would otherwise take its windows, and
 
 The code is in a few parts:
 
+- `cmd/godiff`: the entry point, a line around `internal/app`. `mygo.json`
+  names it in its `main` field, which `go tool mygo` builds and watches.
+- `internal/app`: the app and its views: the window and its session
+  (`window.go`), the layout (`view.go`, `sidebar.go`, `diffview.go`,
+  `commit.go`, `palette.go`), the rows of the diff surface (`rows.go`),
+  find, groups, menus and the theme.
+- `internal/config`: the settings of `~/.godiff/godiff.jsonc` and the state
+  remembered between runs (viewed files, layout, recent repositories).
+- `internal/cli`: the `godiff` command the app installs, and the `--cwd`
+  option it reads. `internal/editor`: opening a file in the user's editor.
 - `internal/git`: the repository through the `git` command: changes,
   history, commits, generated files, file contents (`git cat-file --batch`).
 - `internal/diff`: parsing patches, and word-level differences.
 - `internal/highlight`: syntax highlighting with Chroma.
-- The `main` package: the window and its views (`view.go`, `sidebar.go`,
-  `diffview.go`, `commit.go`, `palette.go`), the rows of the diff surface
-  (`rows.go`), find, settings and menus.
+- `internal/fileicon`: the file icons of @pierre/trees, and `internal/proc`
+  the process details of each platform.
 
 ## Not (yet) carried over from codiff
 
