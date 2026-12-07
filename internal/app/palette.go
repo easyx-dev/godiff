@@ -156,8 +156,8 @@ func (w *window) palette(c *ui.Context) {
 		panel.Width(560).MaxHeight(440).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).
 			Shadow(0, 20, 60, 0, colShadow).Clip().Label(locales.KeyCommandBar())
 		ui.Row(c).Padding(10, 14).Gap(10).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
-			ui.Icon(c, iconCommand).FontSize(16).TextColor(t.TextMuted)
-			input := ui.TextInputBase(c, &w.paletteQuery).Placeholder(locales.PalettePlaceholder()).Label("Command").FontSize(15).Grow(1).AutoFocus()
+			ui.Icon(c, iconCommand).FontSize(uiSize(16)).TextColor(t.TextMuted)
+			input := ui.TextInputBase(c, &w.paletteQuery).Placeholder(locales.PalettePlaceholder()).Label("Command").FontSize(uiSize(15)).Grow(1).AutoFocus()
 			if input.Changed() {
 				w.paletteRow = 0
 			}
@@ -187,9 +187,9 @@ func (w *window) palette(c *ui.Context) {
 				run(i)
 			}
 			item.Children(func() {
-				ui.Text(c, cmd.title).FontSize(14).Shrink(0)
+				ui.Text(c, cmd.title).FontSize(uiSize(14)).Shrink(0)
 				if cmd.hint != "" {
-					hint := ui.Text(c, cmd.hint).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
+					hint := ui.Text(c, cmd.hint).FontSize(uiSize(13)).SingleLine().Shrink(1).MinWidth(0)
 					if i != w.paletteRow {
 						hint.TextColor(t.TextMuted)
 					} else {
@@ -198,7 +198,7 @@ func (w *window) palette(c *ui.Context) {
 				}
 				ui.Spacer(c)
 				if cmd.keys != "" {
-					k := ui.Text(c, cmd.keys).FontSize(12).Padding(2, 6).Radius(5).Shrink(0)
+					k := ui.Text(c, cmd.keys).FontSize(uiSize(12)).Padding(2, 6).Radius(5).Shrink(0)
 					if i == w.paletteRow {
 						k.Background(colOnAccentSoft)
 					} else {
@@ -208,7 +208,7 @@ func (w *window) palette(c *ui.Context) {
 			})
 		}).Padding(6).MaxHeight(380).Children(func() {
 			if len(cmds) == 0 {
-				ui.Text(c, locales.PaletteNoMatch()).FontSize(14).TextColor(t.TextMuted).Padding(12)
+				ui.Text(c, locales.PaletteNoMatch()).FontSize(uiSize(14)).TextColor(t.TextMuted).Padding(12)
 			}
 		})
 	})
@@ -296,8 +296,8 @@ func (w *window) sourceDialog(c *ui.Context) {
 	ui.Modal(c, &w.dialogOpen, func() {
 		ui.Column(c).Width(420).Gap(14).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(16)
-				ui.Text(c, desc).FontSize(14).TextColor(t.TextMuted)
+				ui.Text(c, title).FontSize(uiSize(16))
+				ui.Text(c, desc).FontSize(uiSize(14)).TextColor(t.TextMuted)
 			})
 			ui.Field(c, label, func() {
 				if ui.TextInput(c, &w.dialogValue).Placeholder(placeholder).Font(w.codeFont()).AutoFocus().Submitted() {
@@ -338,7 +338,7 @@ func (w *window) shortcutsHelp(c *ui.Context) {
 	ui.Modal(c, &w.help, func() {
 		ui.Column(c).Width(620).Gap(16).Children(func() {
 			ui.Row(c).Children(func() {
-				ui.Text(c, locales.MenuKeyboardShortcuts()).FontSize(15).Grow(1)
+				ui.Text(c, locales.MenuKeyboardShortcuts()).FontSize(uiSize(15)).Grow(1)
 				if ui.Button(c, locales.SettingsDone()).Clicked() {
 					w.help = false
 				}
@@ -346,11 +346,11 @@ func (w *window) shortcutsHelp(c *ui.Context) {
 			ui.Grid(c).Columns(2).GapX(28).GapY(14).Children(func() {
 				for _, g := range groups {
 					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, strings.ToUpper(g.title)).FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, strings.ToUpper(g.title)).FontSize(uiSize(12)).TextColor(t.TextMuted)
 						for _, k := range g.keys {
 							ui.Row(c).MinHeight(26).Children(func() {
-								ui.Text(c, k[0]).FontSize(14).Grow(1)
-								ui.Text(c, k[1]).FontSize(12).Padding(2, 6).Radius(5).Background(paletteFor(t).pill)
+								ui.Text(c, k[0]).FontSize(uiSize(14)).Grow(1)
+								ui.Text(c, k[1]).FontSize(uiSize(12)).Padding(2, 6).Radius(5).Background(paletteFor(t).pill)
 							})
 						}
 					})

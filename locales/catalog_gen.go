@@ -1184,6 +1184,46 @@ func (msgs Messages) SettingsTitle() string {
 	return Catalog.Format(msgs.locale, "settingsTitle", nil)
 }
 
+// SettingsSectionAppearance says "Appearance"
+// in the language the app shows.
+func SettingsSectionAppearance() string { return In(i18n.Locale()).SettingsSectionAppearance() }
+
+// SettingsSectionAppearance says "Appearance"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionAppearance() string {
+	return Catalog.Format(msgs.locale, "settingsSectionAppearance", nil)
+}
+
+// SettingsThemeSystem says "System"
+// in the language the app shows.
+func SettingsThemeSystem() string { return In(i18n.Locale()).SettingsThemeSystem() }
+
+// SettingsThemeSystem says "System"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeSystem() string {
+	return Catalog.Format(msgs.locale, "settingsThemeSystem", nil)
+}
+
+// SettingsSectionDiff says "Diffs"
+// in the language the app shows.
+func SettingsSectionDiff() string { return In(i18n.Locale()).SettingsSectionDiff() }
+
+// SettingsSectionDiff says "Diffs"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionDiff() string {
+	return Catalog.Format(msgs.locale, "settingsSectionDiff", nil)
+}
+
+// SettingsSectionCode says "Font"
+// in the language the app shows.
+func SettingsSectionCode() string { return In(i18n.Locale()).SettingsSectionCode() }
+
+// SettingsSectionCode says "Font"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionCode() string {
+	return Catalog.Format(msgs.locale, "settingsSectionCode", nil)
+}
+
 // SettingsDone says "Done"
 // in the language the app shows.
 func SettingsDone() string { return In(i18n.Locale()).SettingsDone() }
@@ -1192,6 +1232,36 @@ func SettingsDone() string { return In(i18n.Locale()).SettingsDone() }
 // in the language of msgs.
 func (msgs Messages) SettingsDone() string {
 	return Catalog.Format(msgs.locale, "settingsDone", nil)
+}
+
+// SettingsUIFont says "Interface font"
+// in the language the app shows.
+func SettingsUIFont() string { return In(i18n.Locale()).SettingsUIFont() }
+
+// SettingsUIFont says "Interface font"
+// in the language of msgs.
+func (msgs Messages) SettingsUIFont() string {
+	return Catalog.Format(msgs.locale, "settingsUIFont", nil)
+}
+
+// SettingsUIFontSize says "Interface font size"
+// in the language the app shows.
+func SettingsUIFontSize() string { return In(i18n.Locale()).SettingsUIFontSize() }
+
+// SettingsUIFontSize says "Interface font size"
+// in the language of msgs.
+func (msgs Messages) SettingsUIFontSize() string {
+	return Catalog.Format(msgs.locale, "settingsUIFontSize", nil)
+}
+
+// FontSystem says "System font"
+// in the language the app shows.
+func FontSystem() string { return In(i18n.Locale()).FontSystem() }
+
+// FontSystem says "System font"
+// in the language of msgs.
+func (msgs Messages) FontSystem() string {
+	return Catalog.Format(msgs.locale, "fontSystem", nil)
 }
 
 // SettingsCodeFont says "Code font"
@@ -1424,24 +1494,54 @@ func (msgs Messages) FindInDiffs() string {
 	return Catalog.Format(msgs.locale, "findInDiffs", nil)
 }
 
-// ChangesDetected says "Local changes detected,"
+// FindNoMatches says "No matches"
 // in the language the app shows.
-func ChangesDetected() string { return In(i18n.Locale()).ChangesDetected() }
+func FindNoMatches() string { return In(i18n.Locale()).FindNoMatches() }
 
-// ChangesDetected says "Local changes detected,"
+// FindNoMatches says "No matches"
 // in the language of msgs.
-func (msgs Messages) ChangesDetected() string {
-	return Catalog.Format(msgs.locale, "changesDetected", nil)
+func (msgs Messages) FindNoMatches() string {
+	return Catalog.Format(msgs.locale, "findNoMatches", nil)
 }
 
-// ChangesRefresh says "refresh to see them."
+// FindNextTip says "Next match"
 // in the language the app shows.
-func ChangesRefresh() string { return In(i18n.Locale()).ChangesRefresh() }
+func FindNextTip() string { return In(i18n.Locale()).FindNextTip() }
 
-// ChangesRefresh says "refresh to see them."
+// FindNextTip says "Next match"
 // in the language of msgs.
-func (msgs Messages) ChangesRefresh() string {
-	return Catalog.Format(msgs.locale, "changesRefresh", nil)
+func (msgs Messages) FindNextTip() string {
+	return Catalog.Format(msgs.locale, "findNextTip", nil)
+}
+
+// FindPreviousTip says "Previous match"
+// in the language the app shows.
+func FindPreviousTip() string { return In(i18n.Locale()).FindPreviousTip() }
+
+// FindPreviousTip says "Previous match"
+// in the language of msgs.
+func (msgs Messages) FindPreviousTip() string {
+	return Catalog.Format(msgs.locale, "findPreviousTip", nil)
+}
+
+// FindCloseTip says "Close find"
+// in the language the app shows.
+func FindCloseTip() string { return In(i18n.Locale()).FindCloseTip() }
+
+// FindCloseTip says "Close find"
+// in the language of msgs.
+func (msgs Messages) FindCloseTip() string {
+	return Catalog.Format(msgs.locale, "findCloseTip", nil)
+}
+
+// RefreshChangesTip says "Refresh changes (⌘R)"
+// in the language the app shows.
+func RefreshChangesTip() string { return In(i18n.Locale()).RefreshChangesTip() }
+
+// RefreshChangesTip says "Refresh changes (⌘R)"
+// in the language of msgs.
+func (msgs Messages) RefreshChangesTip() string {
+	return Catalog.Format(msgs.locale, "refreshChangesTip", nil)
 }
 
 // Dismiss says "Dismiss"
@@ -2568,4 +2668,68 @@ func NoteUntrackedDir() string { return In(i18n.Locale()).NoteUntrackedDir() }
 // in the language of msgs.
 func (msgs Messages) NoteUntrackedDir() string {
 	return Catalog.Format(msgs.locale, "noteUntrackedDir", nil)
+}
+
+// SubmoduleLabel says "Submodule"
+// in the language the app shows.
+func SubmoduleLabel() string { return In(i18n.Locale()).SubmoduleLabel() }
+
+// SubmoduleLabel says "Submodule"
+// in the language of msgs.
+func (msgs Messages) SubmoduleLabel() string {
+	return Catalog.Format(msgs.locale, "submoduleLabel", nil)
+}
+
+// NoteSubmoduleNew says "Submodule added at {rev}."
+// in the language the app shows.
+func NoteSubmoduleNew(rev string) string { return In(i18n.Locale()).NoteSubmoduleNew(rev) }
+
+// NoteSubmoduleNew says "Submodule added at {rev}."
+// in the language of msgs.
+func (msgs Messages) NoteSubmoduleNew(rev string) string {
+	return Catalog.Format(msgs.locale, "noteSubmoduleNew", map[string]any{"rev": rev})
+}
+
+// NoteSubmoduleDeleted says "Submodule removed."
+// in the language the app shows.
+func NoteSubmoduleDeleted() string { return In(i18n.Locale()).NoteSubmoduleDeleted() }
+
+// NoteSubmoduleDeleted says "Submodule removed."
+// in the language of msgs.
+func (msgs Messages) NoteSubmoduleDeleted() string {
+	return Catalog.Format(msgs.locale, "noteSubmoduleDeleted", nil)
+}
+
+// NoteSubmoduleModified says "Submodule has modified content."
+// in the language the app shows.
+func NoteSubmoduleModified() string { return In(i18n.Locale()).NoteSubmoduleModified() }
+
+// NoteSubmoduleModified says "Submodule has modified content."
+// in the language of msgs.
+func (msgs Messages) NoteSubmoduleModified() string {
+	return Catalog.Format(msgs.locale, "noteSubmoduleModified", nil)
+}
+
+// NoteSubmoduleChanged says "Submodule {old} → {new}."
+// in the language the app shows.
+func NoteSubmoduleChanged(old string, new string) string {
+	return In(i18n.Locale()).NoteSubmoduleChanged(old, new)
+}
+
+// NoteSubmoduleChanged says "Submodule {old} → {new}."
+// in the language of msgs.
+func (msgs Messages) NoteSubmoduleChanged(old string, new string) string {
+	return Catalog.Format(msgs.locale, "noteSubmoduleChanged", map[string]any{"old": old, "new": new})
+}
+
+// NoteSubmoduleMissing says "Submodule {old} → {new}, not checked out."
+// in the language the app shows.
+func NoteSubmoduleMissing(old string, new string) string {
+	return In(i18n.Locale()).NoteSubmoduleMissing(old, new)
+}
+
+// NoteSubmoduleMissing says "Submodule {old} → {new}, not checked out."
+// in the language of msgs.
+func (msgs Messages) NoteSubmoduleMissing(old string, new string) string {
+	return Catalog.Format(msgs.locale, "noteSubmoduleMissing", map[string]any{"old": old, "new": new})
 }

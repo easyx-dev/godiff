@@ -510,12 +510,12 @@ func TestSettingsPage(t *testing.T) {
 	if cfg.Get().Theme != "light" {
 		t.Errorf("theme %s", cfg.Get().Theme)
 	}
-	// The switch of a toggle lies at the right of its row.
-	row, ok := tt.Find("Word wrap row")
+	// A field's label names its switch, and a click on it turns it over.
+	label, ok := tt.Find("Word wrap")
 	if !ok {
-		t.Fatal("no Word wrap row")
+		t.Fatal("no Word wrap field")
 	}
-	tt.ClickAt(row.X+row.W-20, row.Y+row.H/2)
+	tt.ClickAt(label.X+label.W/2, label.Y+label.H/2)
 	tt.Frame()
 	tt.Frame()
 	if !cfg.Get().WordWrap {

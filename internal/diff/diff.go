@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,6 +101,23 @@ type File struct {
 	UntrackedDir bool
 	// Note explains why the lines are not shown, if they are not.
 	Note string
+	// Submodule marks a gitlink entry: a submodule whose own changes show
+	// as the files under its path.
+	Submodule bool
+	// SubOld, SubNew are the commits of the submodule on each side, as git
+	// printed them: "0000000…" on the side it was added or removed, ""
+	// when git did not say.
+	SubOld, SubNew string
+	// SubDirty is set when the submodule's work tree itself changed.
+	SubDirty bool
+	// SubNote is what git said of the submodule, apart from the commits:
+	// "new submodule", "submodule deleted", "commits not present",
+	// "contains modified content", …
+	SubNote string
+	// NestedIn is the path of the submodule a file's changes are of, ""
+	// for the repository's own files: the files of a submodule are read
+	// from the submodule's repository, and committed through its gitlink.
+	NestedIn string
 	// Fingerprint identifies the content of the change: viewed files are
 	// remembered by it, and show again once it changes.
 	Fingerprint string
@@ -157,6 +175,9 @@ func Parse(patch []byte) []*File {
 		newN  int
 		// The lines of the hunk still to come, on each side.
 		remOld, remNew int
+		// The notes git printed of a submodule, before the changes of its
+		// own that follow.
+		marks []submodule
 	)
 	finish := func() {
 		if cur == nil {
@@ -172,17 +193,33 @@ func Parse(patch []byte) []*File {
 		cur = nil
 		raw.Reset()
 	}
+	// The submodule notes pending are of the file that follows, whose path
+	// says where the submodule is.
+	place := func(file string) {
+		files = append(files, submoduleEntries(marks, file)...)
+		marks = nil
+	}
 	sc := bufio.NewScanner(bytes.NewReader(patch))
 	sc.Buffer(make([]byte, 64*1024), 64*1024*1024)
 	for sc.Scan() {
 		line := sc.Text()
 		if strings.HasPrefix(line, "diff --git ") || strings.HasPrefix(line, "diff --cc ") || strings.HasPrefix(line, "diff --combined ") {
 			finish()
-			cur = &File{Status: Modified}
-			cur.OldPath, cur.Path = splitGitHeader(line)
+			old, path := splitGitHeader(line)
+			place(path)
+			cur = &File{Status: Modified, Path: path, OldPath: old}
 			raw.WriteString(line)
 			raw.WriteByte('\n')
 			continue
+		}
+		if strings.HasPrefix(line, "Submodule ") {
+			if sub, ok := parseSubmodule(line); ok {
+				// git prints a submodule's notes between the files it
+				// changed: the one before them is done.
+				finish()
+				marks = append(marks, sub)
+				continue
+			}
 		}
 		if cur == nil {
 			continue
@@ -275,6 +312,9 @@ func Parse(patch []byte) []*File {
 		}
 	}
 	finish()
+	// Submodules git said nothing more of: the ones whose changes are not
+	// to show, as one whose commits are not present.
+	place("")
 	for _, f := range files {
 		if f.Path == "" {
 			f.Path = f.OldPath
@@ -283,7 +323,177 @@ func Parse(patch []byte) []*File {
 			f.OldPath = f.Path
 		}
 	}
+	// The files under a submodule are its own changes: they are read from
+	// the submodule's repository, and committed through its gitlink. A
+	// submodule within one is committed through the outer one.
+	for _, f := range files {
+		root := SubmoduleHolding(f.Path, files)
+		if root == nil {
+			continue
+		}
+		f.NestedIn = root.Path
+		if !f.Submodule {
+			f.SubOld, f.SubNew, f.SubDirty = root.SubOld, root.SubNew, root.SubDirty
+		}
+	}
 	return files
+}
+
+// submodule is a "Submodule …" line git prints before a submodule's own
+// diff: its path, relative to the submodule holding it, the commits of its
+// sides, and what git said of it.
+type submodule struct {
+	path, old, new, note string
+	dirty                bool
+}
+
+// parseSubmodule reads a "Submodule …" line, false for any other. The
+// shapes are:
+//
+//	Submodule path old..new:
+//	Submodule path old..new (new submodule)
+//	Submodule path old...new (submodule deleted)
+//	Submodule path old..new (commits not present)
+//	Submodule path contains modified content
+//	Submodule path contains untracked content
+func parseSubmodule(line string) (submodule, bool) {
+	rest, ok := strings.CutPrefix(line, "Submodule ")
+	if !ok {
+		return submodule{}, false
+	}
+	sub := submodule{}
+	if i := strings.LastIndex(rest, " ("); i >= 0 && strings.HasSuffix(rest, ")") {
+		sub.note = rest[i+2 : len(rest)-1]
+		rest = rest[:i]
+	}
+	if i := strings.LastIndex(rest, " contains "); i >= 0 {
+		sub.note = rest[i+1:]
+		sub.dirty = strings.Contains(sub.note, "modified")
+		rest = rest[:i]
+	}
+	rest = strings.TrimSuffix(rest, ":")
+	if i := strings.LastIndexByte(rest, ' '); i >= 0 {
+		if old, new, ok := cutHashes(rest[i+1:]); ok {
+			sub.old, sub.new = old, new
+			rest = rest[:i]
+		}
+	}
+	sub.path = unquote(strings.TrimSpace(rest))
+	if sub.old == "" && sub.new == "" && sub.note == "" {
+		return submodule{}, false
+	}
+	return sub, sub.path != ""
+}
+
+// cutHashes splits "old..new" or "old...new", false for anything else.
+func cutHashes(s string) (string, string, bool) {
+	for _, sep := range []string{"...", ".."} {
+		if a, b, ok := strings.Cut(s, sep); ok && isHash(a) && isHash(b) {
+			return a, b, true
+		}
+	}
+	return "", "", false
+}
+
+func isHash(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// isZeroHash reports whether a hash git wrote is all zeroes: the side a
+// submodule was added or removed on.
+func isZeroHash(s string) bool {
+	return s != "" && strings.Trim(s, "0") == ""
+}
+
+// submoduleEntries turns the notes git printed into the entries of the
+// submodules they name, one for each, before the file that follows. A
+// submodule git names from the one holding it, as "inner" under "sub",
+// is placed by the paths of the changes under it.
+func submoduleEntries(marks []submodule, file string) []*File {
+	if len(marks) == 0 {
+		return nil
+	}
+	byRoot := map[string]*File{}
+	var order []string
+	for _, m := range marks {
+		root := m.path
+		if file != "" {
+			if r, ok := submoduleRoot(m.path, file); ok {
+				root = r
+			}
+		}
+		f := byRoot[root]
+		if f == nil {
+			f = &File{Path: root, OldPath: root, Status: Modified, Submodule: true}
+			byRoot[root] = f
+			order = append(order, root)
+		}
+		if m.old != "" {
+			f.SubOld = m.old
+		}
+		if m.new != "" {
+			f.SubNew = m.new
+		}
+		if m.dirty {
+			f.SubDirty = true
+		}
+		if m.note != "" {
+			if f.SubNote != "" {
+				f.SubNote += ", "
+			}
+			f.SubNote += m.note
+		}
+	}
+	out := make([]*File, 0, len(order))
+	for _, root := range order {
+		f := byRoot[root]
+		switch {
+		case strings.Contains(f.SubNote, "new submodule") || isZeroHash(f.SubOld):
+			f.Status = Added
+		case strings.Contains(f.SubNote, "submodule deleted") || isZeroHash(f.SubNew):
+			f.Status = Deleted
+		}
+		f.Fingerprint = fingerprint(f.Path, f.SubOld, f.SubNew, f.SubNote)
+		out = append(out, f)
+	}
+	return out
+}
+
+// submoduleRoot is where a submodule named name is, in a file of the
+// changes under it: the longest directory of file's whose last components
+// are name.
+func submoduleRoot(name, file string) (string, bool) {
+	parts := strings.Split(file, "/")
+	nameParts := strings.Split(strings.Trim(name, "/"), "/")
+	for i := len(parts) - 1; i >= len(nameParts) && i >= 1; i-- {
+		if slices.Equal(parts[i-len(nameParts):i], nameParts) {
+			return strings.Join(parts[:i], "/"), true
+		}
+	}
+	return "", false
+}
+
+// SubmoduleHolding returns the entry of the submodule holding path, the
+// innermost of files' submodules, nil for a file of the repository itself.
+func SubmoduleHolding(path string, files []*File) *File {
+	var held *File
+	for _, f := range files {
+		if !f.Submodule || !strings.HasPrefix(path, f.Path+"/") {
+			continue
+		}
+		if held == nil || len(f.Path) > len(held.Path) {
+			held = f
+		}
+	}
+	return held
 }
 
 // stripPrefix takes the a/ or b/ off a path of ---/+++ lines, "" for

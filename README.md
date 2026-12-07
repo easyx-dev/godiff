@@ -24,18 +24,26 @@ dark mode, menus and vibrancy.
   sidebar's Commit button. Other staged work stays staged.
 - **History**: browse commits and review any of them, or compare the work
   tree with a branch.
-- **Find in diffs** (<kbd>⌘F</kbd>), a **file filter** (<kbd>⌘P</kbd>) and a
-  **command bar** (<kbd>⌘K</kbd>).
+- **Find in diffs** (<kbd>⌘F</kbd>), its field in the toolbar beside the
+  refresh button, a **file filter** (<kbd>⌘P</kbd>) and a **command bar**
+  (<kbd>⌘K</kbd>).
+- **Submodules**: a submodule whose commit or own work tree changed shows
+  its row in the file tree, tagged **Submodule**, with the changed files
+  inside it nested under it, read from the submodule's repository, and
+  commits as its gitlink.
 - Image previews of changed pictures, a file tree with change counts and
-  status letters, and a banner when the work tree changes.
+  status letters, and an automatic reload: the work tree is watched, and
+  a change reloads the review once it settles, leaving the file and line
+  being read in view.
 - Sidebar navigation selects files, directories and commits on pointer
   press, showing the new selection as the sidebar takes focus.
   Directory disclosure and button actions activate on release.
 - **File icons** of each kind of file, in its color, as codiff's file tree
   draws them: the icons of [@pierre/trees](https://www.npmjs.com/package/@pierre/trees).
-- **Settings** (<kbd>⌘,</kbd>): the theme (system, light or dark), the code
-  font, its size and line height, the diff layout, word wrap, whitespace and
-  the language, applied as they change and kept in `godiff.jsonc`.
+- **Settings** (<kbd>⌘,</kbd>): the theme (system, light or dark), the
+  interface's font and type size, the code font, its size and line height,
+  the diff layout, word wrap, whitespace and the language, applied as they
+  change and kept in `godiff.jsonc`.
 - **Select code**: drag across the diff to select the lines, and
   <kbd>⌘C</kbd> to copy the code. Line numbers are left out.
 - **Chinese and English**: the whole app — its views, command bar, dialogs,
@@ -94,6 +102,8 @@ with codiff's names, and apply to open windows as the file changes. The
     "sidebarPosition": "left",     // or "right"
     "showWhitespace": false,
     "theme": "system",             // or "light", "dark"
+    "uiFontFamily": "",            // e.g. "Helvetica Neue"; empty is the system's
+    "uiFontSize": 0,               // 0 is the system's own (13 on macOS)
     "wordWrap": false
   }
 }

@@ -138,9 +138,19 @@ func (w *window) regroup() {
 		for i := range used {
 			used[i] = -1
 		}
+		// The changes of a submodule's own are of the submodule's kind.
+		kindOfPath := map[string]int{}
 		ranks := make([]int, len(w.files))
+		for _, f := range w.files {
+			if f.Submodule {
+				kindOfPath[f.Path] = kindOf(f.File)
+			}
+		}
 		for i, f := range w.files {
 			ranks[i] = kindOf(f.File)
+			if k, ok := kindOfPath[f.NestedIn]; ok && f.NestedIn != "" {
+				ranks[i] = k
+			}
 		}
 		// The groups in the kinds' order, the empty ones left out.
 		for k := range ks {
@@ -157,7 +167,7 @@ func (w *window) regroup() {
 		if a.group != b.group {
 			return a.group - b.group
 		}
-		return git.ComparePaths(a.Path, b.Path)
+		return git.ComparePaths(sortPath(a), sortPath(b))
 	})
 	w.current, w.selFile = 0, -1
 	for i, f := range w.files {
@@ -174,6 +184,15 @@ func (w *window) regroup() {
 	w.matchesFor = "\x00" // find again
 	w.buildTree()
 	w.rowsDirty = true
+}
+
+// sortPath is a file's path as the tree lists it: a submodule's entry
+// sorts as the directory of its own changes, before the files under it.
+func sortPath(f *fileState) string {
+	if f.Submodule {
+		return f.Path + "/"
+	}
+	return f.Path
 }
 
 // groupFiles returns the indices of a group's files.
@@ -245,9 +264,9 @@ func (w *window) scopeBar(c *ui.Context, pal *palette) {
 				}
 				done := viewed[gi] == total[gi] && total[gi] > 0
 				b.Children(func() {
-					ui.Icon(c, iconLayers).FontSize(13).TextColor(t.TextMuted)
-					ui.Text(c, g.label).FontSize(13).SingleLine()
-					count := ui.Textf(c, "%d/%d", viewed[gi], total[gi]).Font(w.codeFont()).FontSize(10).TextColor(t.TextMuted)
+					ui.Icon(c, iconLayers).FontSize(uiSize(13)).TextColor(t.TextMuted)
+					ui.Text(c, g.label).FontSize(uiSize(13)).SingleLine()
+					count := ui.Textf(c, "%d/%d", viewed[gi], total[gi]).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(t.TextMuted)
 					if done {
 						count.TextColor(pal.viewed)
 					}
@@ -277,22 +296,22 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 		if !f.collapsed {
 			allCollapsed = false
 		}
-		if countable(f) {
+		if f.NestedIn == "" && countable(f) {
 			adds += f.Additions
 			dels += f.Deletions
 		}
 	}
 	ui.Column(c).Padding(20, 2, 0).Gap(4).Background(pal.appBg).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
-			ui.Icon(c, iconLayers).FontSize(15).TextColor(t.TextMuted)
-			ui.Text(c, g.label).FontSize(15).SingleLine().Shrink(1).MinWidth(0)
+			ui.Icon(c, iconLayers).FontSize(uiSize(15)).TextColor(t.TextMuted)
+			ui.Text(c, g.label).FontSize(uiSize(15)).SingleLine().Shrink(1).MinWidth(0)
 			ui.RichText(c,
 				ui.Span{Text: locales.Files(len(files)) + " · ", Color: t.TextMuted},
 				ui.Span{Text: "+" + thousands(adds), Color: pal.addText},
 				ui.Span{Text: " −" + thousands(dels), Color: pal.delText},
-			).FontSize(13).Shrink(0)
+			).FontSize(uiSize(13)).Shrink(0)
 			ui.Spacer(c)
-			count := ui.Text(c, locales.GroupViewed(thousands(viewed), thousands(len(files)))).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+			count := ui.Text(c, locales.GroupViewed(thousands(viewed), thousands(len(files)))).FontSize(uiSize(13)).TextColor(t.TextMuted).Shrink(0)
 			if viewed == len(files) && viewed > 0 {
 				count.TextColor(pal.viewed)
 			}
@@ -301,7 +320,7 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 				label = locales.ExpandGroup()
 			}
 			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Label(label + " " + g.label).Children(func() {
-				ui.Text(c, label).FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, label).FontSize(uiSize(13)).TextColor(t.TextMuted)
 			})
 			if b.Hovered() {
 				b.Background(pal.hover)
@@ -314,7 +333,7 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 			}
 		})
 		if g.summary != "" {
-			ui.Text(c, g.summary).FontSize(14).TextColor(t.Text.Alpha(0.8)).Selectable().Padding(0, 0, 0, 23)
+			ui.Text(c, g.summary).FontSize(uiSize(14)).TextColor(t.Text.Alpha(0.8)).Selectable().Padding(0, 0, 0, 23)
 		}
 	})
 }
@@ -336,7 +355,7 @@ func (w *window) groupControl(c *ui.Context, pal *palette) {
 				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
 			}
 			s.OnClick(func() { w.setGrouping(modes[i]) })
-			s.Children(func() { ui.Icon(c, it.icon).FontSize(15) })
+			s.Children(func() { ui.Icon(c, it.icon).FontSize(uiSize(15)) })
 		}
 	})
 }

@@ -25,6 +25,10 @@ type Settings struct {
 	ShowWhitespace  bool    `json:"showWhitespace"`
 	Theme           string  `json:"theme"` // system, light or dark
 	WordWrap        bool    `json:"wordWrap"`
+	// UIFontFamily and UIFontSize are the font and the size of the
+	// interface, "" and 0 for the system's own.
+	UIFontFamily string `json:"uiFontFamily"`
+	UIFontSize   int    `json:"uiFontSize"`
 }
 
 // DefaultSettings are the settings without a file.
@@ -60,6 +64,10 @@ func (s *Settings) normalize() {
 	}
 	if s.Theme != "system" && s.Theme != "light" && s.Theme != "dark" {
 		s.Theme = d.Theme
+	}
+	s.UIFontFamily = strings.TrimSpace(s.UIFontFamily)
+	if s.UIFontSize != 0 {
+		s.UIFontSize = min(max(s.UIFontSize, 11), 18)
 	}
 }
 

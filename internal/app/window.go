@@ -50,11 +50,15 @@ type session struct {
 
 // window is a window reviewing a repository.
 type window struct {
-	win      *mygo.Window
-	repo     *git.Repo
-	launch   source // what the window was opened on
-	source   source
-	settings Settings
+	win    *mygo.Window
+	repo   *git.Repo
+	launch source // what the window was opened on
+	source source
+	// subRepos are the repositories of the submodules read, by path; a nil
+	// is a submodule that is not checked out.
+	subRepos   map[string]*git.Repo
+	subReposMu sync.Mutex
+	settings   Settings
 
 	branch     string
 	files      []*fileState
@@ -120,7 +124,7 @@ type window struct {
 	// typing is set while a field has the focus, whose keys are its own.
 	typing bool
 
-	// Find in diffs.
+	// Find in diffs, its field in the toolbar.
 	finding     bool
 	query       string
 	matches     []match
@@ -164,20 +168,26 @@ type window struct {
 	dialogErr   string
 	dialogBusy  bool
 
-	// changed is set when the work tree changed since the last load.
-	changed   bool
+	// signature is the work tree as of the last load; watch compares it to
+	// notice edits made outside the app.
 	signature string
-	help      bool
+	// place is where the surface stood before the last reload, which
+	// restores it where the rows around it changed.
+	place *place
+	help  bool
 
 	// The settings page, and what its inputs hold while it shows.
-	settingsOpen  bool
-	settingsFont  string // the font family chosen, or fontDefault
-	settingsSize  float64
-	settingsLine  float64
-	settingsLang  string // the language chosen, or languageAuto
-	settingsWrap  bool
-	settingsSpace bool
-	settingsFonts []string
+	settingsOpen    bool
+	settingsFont    string // the code font family chosen, or fontDefault
+	settingsSize    float64
+	settingsLine    float64
+	settingsLang    string // the language chosen, or languageAuto
+	settingsWrap    bool
+	settingsSpace   bool
+	settingsFonts   []string
+	settingsUIFont  string // the interface's font family, or fontSystem
+	settingsUISize  float64
+	settingsUIFonts []string
 }
 
 var (
@@ -241,7 +251,7 @@ func openWindow(dir string, src source) error {
 		}
 		windowsMu.Unlock()
 	})
-	w.win.OnFocus(func() { go w.checkChanges() })
+	w.win.OnFocus(func() { go w.checkChanges(nil) })
 	go noteRecent(repo.Root)
 	w.load()
 	w.loadHistory()
@@ -412,6 +422,7 @@ func (w *window) switchTo(src source) {
 	// The tree refers to the files by their index: it goes with them.
 	w.buildTree()
 	w.loadErr = nil
+	w.place = nil
 	w.list = ui.ListState{Key: w.list.Key, Header: w.list.Header}
 	w.selFile, w.selHunk = -1, -1
 	w.finding, w.query = false, ""
@@ -438,8 +449,15 @@ func (w *window) load() {
 	w.loadStart = time.Now()
 	started := w.loadStart
 	w.loadErr = nil
-	w.changed = false
 	w.genA.Store(int64(gen))
+	// A submodule checked out since the window opened is read this time.
+	w.subReposMu.Lock()
+	for path, repo := range w.subRepos {
+		if repo == nil {
+			delete(w.subRepos, path)
+		}
+	}
+	w.subReposMu.Unlock()
 	// What is known already needs no git: the commit, from the history, and
 	// the branch, which showing a commit does not change.
 	known := w.commit
@@ -504,6 +522,9 @@ func (w *window) load() {
 		case sourceBranch:
 			oldRev = base
 		}
+		if err == nil && !w.stale(gen) {
+			countSubmodules(files)
+		}
 		var pre map[string]loaded
 		if err == nil && !w.stale(gen) {
 			var fresh []*diff.File
@@ -566,21 +587,18 @@ func (w *window) preload(files []*diff.File, oldRev, newRev string, budget time.
 	if len(files) == 0 {
 		return nil
 	}
-	contents, err := w.repo.NewContents()
-	if err != nil {
-		return nil
-	}
+	var set contentsSet
+	defer set.close()
 	defer boostGC()()
 	results := make(chan loaded)
 	var stop atomic.Bool
 	go func() {
 		defer close(results)
-		defer contents.Close()
 		for _, f := range files {
 			if stop.Load() {
 				return
 			}
-			l := w.read(contents, f, oldRev, newRev)
+			l := w.read(&set, f, oldRev, newRev)
 			l.finish()
 			select {
 			case results <- l:
@@ -613,8 +631,12 @@ func (w *window) setFiles(files []*diff.File) {
 	for _, f := range w.files {
 		prev[f.Path] = f
 	}
-	// A refresh marks the files that changed since, and opens them.
+	// A refresh marks the files that changed since, opens them, and keeps
+	// the place the surface stood in.
 	refresh := len(prev) > 0
+	if refresh {
+		w.capturePlace()
+	}
 	w.reloaded = map[string]bool{}
 	next := make([]*fileState, 0, len(files))
 	for _, f := range files {
@@ -629,14 +651,59 @@ func (w *window) setFiles(files []*diff.File) {
 			fs.loaded = p.loaded
 		case refresh:
 			w.reloaded[f.Path] = true
-			fs.collapsed = f.Generated || f.Directory
+			// A submodule's note explains the files under it: it shows.
+			fs.collapsed = !f.Submodule && (f.Generated || f.Directory)
 		default:
-			fs.collapsed = w.isViewed(fs) || f.Generated || f.Directory
+			fs.collapsed = w.isViewed(fs) || !f.Submodule && (f.Generated || f.Directory)
 		}
 		next = append(next, fs)
 	}
 	w.files = next
 	w.regroup()
+}
+
+// zeroHash reports whether git wrote a hash of zeroes: the side a
+// submodule was added or removed on.
+func zeroHash(s string) bool { return s != "" && strings.Trim(s, "0") == "" }
+
+// countSubmodules gives a submodule's entry the counts of the changes of
+// its own, which show as the files under it.
+func countSubmodules(files []*diff.File) {
+	entries := map[string]*diff.File{}
+	for _, f := range files {
+		if f.Submodule {
+			entries[f.Path] = f
+		}
+	}
+	if len(entries) == 0 {
+		return
+	}
+	// The files of a submodule's own changes are its changes: their counts
+	// are the submodule's, those of a submodule within it too.
+	children := map[string][]*diff.File{}
+	for _, f := range files {
+		if f.NestedIn != "" {
+			children[f.NestedIn] = append(children[f.NestedIn], f)
+		}
+	}
+	var total func(path string) (adds, dels int)
+	total = func(path string) (adds, dels int) {
+		for _, f := range children[path] {
+			if f.Submodule {
+				// Its own counts are those of the changes under it.
+				a, d := total(f.Path)
+				adds += a
+				dels += d
+				continue
+			}
+			adds += f.Additions
+			dels += f.Deletions
+		}
+		return adds, dels
+	}
+	for _, e := range entries {
+		e.Additions, e.Deletions = total(e.Path)
+	}
 }
 
 // viewedKey is what the files viewed of a source are remembered by: the
@@ -686,14 +753,20 @@ type loaded struct {
 }
 
 // read reads both sides of a file: lines of text, or the data of a
-// picture.
-func (w *window) read(contents *git.Contents, f *diff.File, oldRev, newRev string) loaded {
+// picture. A file of a submodule is read from the submodule's repository.
+func (w *window) read(set *contentsSet, f *diff.File, oldRev, newRev string) loaded {
 	l := loaded{path: f.Path, oldPath: f.OldPath}
+	repo, oldRev, newRev, path, oldPath := w.fileSource(f, oldRev, newRev)
+	if repo == nil || f.Submodule {
+		return l
+	}
+	contents, _ := set.get(repo)
 	raw := func(rev, path string, limit int) []byte {
 		var data []byte
-		if rev == "" {
-			data = w.repo.ReadWorkTree(path)
-		} else {
+		switch {
+		case rev == "":
+			data = repo.ReadWorkTree(path)
+		case contents != nil:
 			data, _ = contents.Read(rev, path)
 		}
 		if len(data) > limit {
@@ -703,12 +776,12 @@ func (w *window) read(contents *git.Contents, f *diff.File, oldRev, newRev strin
 	}
 	hasOld := oldRev != "" && f.Status != diff.Added && f.Status != diff.Untracked
 	hasNew := f.Status != diff.Deleted
-	if f.Binary && isImage(f.Path) {
+	if f.Binary && isImage(path) {
 		if hasOld {
-			l.oldData = raw(oldRev, f.OldPath, maxImage)
+			l.oldData = raw(oldRev, oldPath, maxImage)
 		}
 		if hasNew {
-			l.newData = raw(newRev, f.Path, maxImage)
+			l.newData = raw(newRev, path, maxImage)
 		}
 		return l
 	}
@@ -726,12 +799,109 @@ func (w *window) read(contents *git.Contents, f *diff.File, oldRev, newRev strin
 		return lines
 	}
 	if hasOld {
-		l.oldLines = text(raw(oldRev, f.OldPath, maxContent))
+		l.oldLines = text(raw(oldRev, oldPath, maxContent))
 	}
 	if hasNew {
-		l.newLines = text(raw(newRev, f.Path, maxContent))
+		l.newLines = text(raw(newRev, path, maxContent))
 	}
 	return l
+}
+
+// contentsSet is the git cat-file of each repository a load reads files
+// from: the window's repository, and the ones of the submodules whose own
+// changes show.
+type contentsSet struct {
+	mu    sync.Mutex
+	repos map[*git.Repo]*git.Contents
+}
+
+// get returns the reader of a repository's files, opening it once, false
+// when git refuses it.
+func (s *contentsSet) get(repo *git.Repo) (*git.Contents, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.repos == nil {
+		s.repos = map[*git.Repo]*git.Contents{}
+	}
+	if c, ok := s.repos[repo]; ok {
+		return c, c != nil
+	}
+	c, err := repo.NewContents()
+	if err != nil {
+		c = nil
+	}
+	s.repos[repo] = c
+	return c, c != nil
+}
+
+// close stops every git cat-file the set opened.
+func (s *contentsSet) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.repos {
+		if c != nil {
+			c.Close()
+		}
+	}
+}
+
+// fileSource returns where a file's contents are read from: its
+// repository, the revisions of each side, and its path within it. A file
+// of a submodule's own changes is read from the submodule's repository, at
+// the commits git named; when the submodule's work tree changed, its new
+// side is the work tree.
+func (w *window) fileSource(f *diff.File, oldRev, newRev string) (repo *git.Repo, old, new string, path, oldPath string) {
+	if f.NestedIn == "" {
+		return w.repo, oldRev, newRev, f.Path, f.OldPath
+	}
+	root := f.NestedIn + "/"
+	path, oldPath = strings.TrimPrefix(f.Path, root), strings.TrimPrefix(f.OldPath, root)
+	repo = w.subRepo(f.NestedIn)
+	if repo == nil {
+		return nil, "", "", path, oldPath
+	}
+	switch {
+	case f.SubDirty:
+		if old = f.SubOld; old == "" || zeroHash(old) {
+			old = ":0"
+		}
+		// The submodule's files are its work tree, on the new side.
+	case f.SubNew != "":
+		old, new = f.SubOld, f.SubNew
+	default:
+		old = ":0"
+	}
+	return repo, old, new, path, oldPath
+}
+
+// subRepo returns the repository of the submodule at path, nil when it is
+// not checked out. The repositories are kept for the window, as the diffs
+// keep asking for them.
+func (w *window) subRepo(path string) *git.Repo {
+	w.subReposMu.Lock()
+	defer w.subReposMu.Unlock()
+	if w.subRepos == nil {
+		w.subRepos = map[string]*git.Repo{}
+	}
+	if r, ok := w.subRepos[path]; ok {
+		return r
+	}
+	dir := filepath.Join(w.repo.Root, filepath.FromSlash(path))
+	repo, err := git.Open(dir)
+	if err == nil {
+		// A directory git does not know as a repository is part of the
+		// one holding it: only the submodule's own root counts.
+		if root, err := filepath.EvalSymlinks(repo.Root); err == nil {
+			if want, err := filepath.EvalSymlinks(dir); err == nil && root != want {
+				repo = nil
+			}
+		}
+	}
+	if err != nil {
+		repo = nil
+	}
+	w.subRepos[path] = repo
+	return repo
 }
 
 // finish colors the lines, and decodes the pictures.
@@ -774,11 +944,8 @@ func isImage(path string) bool {
 // unchanged lines, and shows them as they come.
 func (w *window) loadContents(gen int, oldRev, newRev string, files []*fileState) {
 	defer boostGC()()
-	contents, err := w.repo.NewContents()
-	if err != nil {
-		return
-	}
-	defer contents.Close()
+	var set contentsSet
+	defer set.close()
 
 	jobs := make(chan loaded)
 	results := make(chan loaded)
@@ -801,7 +968,7 @@ func (w *window) loadContents(gen int, oldRev, newRev string, files []*fileState
 			if w.stale(gen) {
 				return
 			}
-			job := w.read(contents, f.File, oldRev, newRev)
+			job := w.read(&set, f.File, oldRev, newRev)
 			job.file = f
 			jobs <- job
 		}
@@ -892,47 +1059,226 @@ func (w *window) loadHistory() {
 	})
 }
 
+// How often the work tree is checked for changes, and how long the changes
+// must settle before the window reloads them by itself. The settle is a
+// debounce: a formatter or a build writing many files, and the delay
+// between the checks is a throttle: a busy tree reloads at most that
+// often. Variables, so tests need not wait.
+var (
+	watchFocused = 1500 * time.Millisecond
+	watchIdle    = 5 * time.Second
+	watchHidden  = 20 * time.Second
+	settleQuiet  = 500 * time.Millisecond
+	settleMost   = 2 * time.Second
+	settleStep   = 200 * time.Millisecond
+)
+
 // watch notices changes of the work tree, polling as codiff does: often
 // while the window has the focus, rarely while it is in the background.
 func (w *window) watch(stop chan struct{}) {
+	if w.win == nil {
+		return
+	}
 	for {
-		delay := 10 * time.Second
+		delay := watchIdle
 		if w.win.IsFocused() {
-			delay = 2500 * time.Millisecond
+			delay = watchFocused
 		} else if !w.win.IsVisible() || w.win.IsMinimized() {
-			delay = 30 * time.Second
+			delay = watchHidden
 		}
 		select {
 		case <-stop:
 			return
 		case <-time.After(delay):
 		}
-		w.checkChanges()
+		w.checkChanges(stop)
 	}
 }
 
-// checkChanges compares the work tree with what the window shows.
-func (w *window) checkChanges() {
+// checkChanges compares the work tree with what the window shows, and
+// reloads it by itself once the changes settle: the user need not ask.
+func (w *window) checkChanges(stop chan struct{}) {
 	var src source
 	var sig string
 	var busy bool
-	mygo.RunOnMain(func() { src, sig, busy = w.source, w.signature, w.loading || w.changed })
+	w.mainThread(func() { src, sig, busy = w.source, w.signature, w.loading })
 	if busy || sig == "" || src.kind == sourceCommit {
 		return
 	}
-	if now := w.repo.StatusSignature(); now != sig {
-		w.win.Update(func() {
-			if w.source == src && !w.loading {
-				w.changed = true
-			}
-		})
+	now := w.repo.StatusSignature()
+	if now == sig {
+		return
 	}
+	// Debounce: wait for the work tree to stop changing, and reload anyway
+	// after settleMost, so that a long build does not starve it.
+	last, stable, start := now, time.Now(), time.Now()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-time.After(settleStep):
+		}
+		cur := w.repo.StatusSignature()
+		if cur != last {
+			last, stable = cur, time.Now()
+		}
+		if time.Since(stable) >= settleQuiet || time.Since(start) >= settleMost {
+			break
+		}
+	}
+	w.reload(src)
+}
+
+// reload loads the source again, and the history, when it is still the one
+// shown and nothing is loading.
+func (w *window) reload(src source) {
+	w.update(func() {
+		if w.source != src || w.loading || w.win != nil && w.win.IsDestroyed() {
+			return
+		}
+		w.load()
+		w.loadHistory()
+	})
+}
+
+// mainThread runs fn on the main thread, or at once without a window, as
+// tests have none.
+func (w *window) mainThread(fn func()) {
+	if w.win == nil {
+		fn()
+		return
+	}
+	mygo.RunOnMain(fn)
 }
 
 // refresh loads the source again, and the history.
 func (w *window) refresh() {
 	w.load()
 	w.loadHistory()
+}
+
+// place is where the surface stood before a reload: the row at its top,
+// by the key the list knows it by, and the line it shows, to fall back on
+// when the row is gone.
+type place struct {
+	key      rowKey
+	path     string
+	old, new int32
+}
+
+// capturePlace remembers where the surface is, before a reload replaces
+// the rows around it.
+func (w *window) capturePlace() {
+	if w.rowsDirty {
+		w.buildRows()
+	}
+	first, last := w.list.Visible()
+	if last < first {
+		return
+	}
+	for i := max(first, 0); i <= last && i < len(w.rows); i++ {
+		r := &w.rows[i]
+		if r.kind == rowCommit || r.kind == rowGroup || int(r.file) >= len(w.files) {
+			return
+		}
+		f := w.files[r.file]
+		p := &place{key: w.key(r), path: f.Path}
+		if r.kind == rowLine {
+			old, new := rowNumbers(r, f)
+			p.old, p.new = int32(old), int32(new)
+		}
+		w.place = p
+		return
+	}
+}
+
+// rowNumbers are the numbers a line row shows on each side, 0 for none.
+func rowNumbers(r *row, f *fileState) (int, int) {
+	if r.hunk < 0 {
+		return int(r.old), int(r.new)
+	}
+	old, new := 0, 0
+	if l := f.lineAt(r.hunk, r.a); l != nil {
+		old, new = l.Old, l.New
+	}
+	if l := f.lineAt(r.hunk, r.b); l != nil {
+		if old == 0 {
+			old = l.Old
+		}
+		new = l.New
+	}
+	return old, new
+}
+
+// restorePlace keeps the surface where the last reload found it. The list
+// keeps its place by the key of the row it was on, and rows around it
+// changing does not move it; only a row that is gone needs the app to
+// find the nearest line of the same file, or the file's header.
+func (w *window) restorePlace() {
+	p := w.place
+	if p == nil {
+		return
+	}
+	if w.rowsDirty {
+		// The reloaded rows are not built yet.
+		return
+	}
+	w.place = nil
+	for i := range w.rows {
+		if w.key(&w.rows[i]) == p.key {
+			// The list keeps the place by the key itself.
+			return
+		}
+	}
+	file, header, line, near := -1, -1, -1, -1
+	nearest := 0
+	for i := range w.rows {
+		r := &w.rows[i]
+		if r.kind == rowCommit || r.kind == rowGroup || int(r.file) >= len(w.files) {
+			continue
+		}
+		f := w.files[r.file]
+		if f.Path != p.path {
+			continue
+		}
+		if file < 0 {
+			file = int(r.file)
+		}
+		if r.kind == rowHeader {
+			if header < 0 {
+				header = i
+			}
+			continue
+		}
+		if r.kind != rowLine {
+			continue
+		}
+		old, new := rowNumbers(r, f)
+		if (p.old != 0 && old == int(p.old)) || (p.new != 0 && new == int(p.new)) {
+			line = i
+		}
+		// The nearest line, for when the numbers shifted.
+		have, want := new, int(p.new)
+		if want == 0 {
+			have, want = old, int(p.old)
+		}
+		if have != 0 && want != 0 {
+			if d := max(have-want, want-have); near < 0 || d < nearest {
+				near, nearest = i, d
+			}
+		}
+	}
+	switch {
+	case line >= 0:
+		w.list.ScrollTo(line, ui.Start)
+	case near >= 0:
+		w.list.ScrollTo(near, ui.Start)
+	case header >= 0:
+		w.list.ScrollTo(header, ui.Start)
+	default:
+		return
+	}
+	w.current = file
 }
 
 // openInEditor opens a file of the repository in the user's editor, at a

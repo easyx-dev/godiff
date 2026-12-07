@@ -62,13 +62,32 @@ func (f *fileState) Dir() string {
 // file tree does; a folder for an untracked directory.
 func fileIcon(c *ui.Context, f *fileState, size float32) ui.Element {
 	t := c.Theme()
-	if f.Directory {
+	if f.Directory || f.Submodule {
 		return ui.Icon(c, iconFolder).FontSize(size).TextColor(t.TextMuted).Shrink(0)
 	}
 	if f.kind == nil {
 		f.kind = fileicon.For(f.Path)
 	}
 	return ui.Icon(c, f.kind.SVG).FontSize(size).TextColor(f.kind.Color(t.Dark)).Shrink(0)
+}
+
+// submoduleTag marks a submodule, where it shows: in the header of its
+// card, its row in the tree, and the list of a commit's files. Small is
+// for the tree's rows.
+func submoduleTag(c *ui.Context, small, onAccent bool) ui.Element {
+	t := c.Theme()
+	size, py, px := uiSize(12), float32(4), float32(9)
+	bg, fg := t.Accent.Alpha(0.12), t.Accent
+	if small {
+		size, py, px = uiSize(10), 1, 5
+	}
+	if onAccent {
+		// On a row the accent fills, as the chosen one of the tree: the
+		// tag is text on it.
+		bg, fg = colOnAccent, t.AccentText
+	}
+	return ui.Text(c, locales.SubmoduleLabel()).FontSize(size).Padding(py, px).Radius(14).
+		Background(bg).TextColor(fg).Shrink(0)
 }
 
 // side is the side of a diff: the new file's lines, or the old file's.

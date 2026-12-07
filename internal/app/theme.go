@@ -1,6 +1,8 @@
 package app
 
 import (
+	"runtime"
+
 	"github.com/egoist/godiff/internal/highlight"
 	"github.com/egoist/mygo/ui"
 )
@@ -151,6 +153,67 @@ func init() {
 	for k, v := range dark {
 		darkPalette.syntax[k] = ui.Hex(v)
 	}
+}
+
+// uiTypeScale is how much larger than the app's own sizes the interface
+// is drawn, as of the frame that set it: the type size in effect, against
+// the system's own.
+var uiTypeScale float32 = 1
+
+// uiThemed is the theme the windows draw with while the settings choose a
+// font or a size for the interface: package state, as the settings are.
+var uiThemed ui.Theme
+
+// uiFontBase is the type size mygo draws text at without a choice, which
+// the app's own sizes are drawn against.
+func uiFontBase() float32 {
+	if runtime.GOOS == "darwin" {
+		return 13
+	}
+	return 14
+}
+
+// uiSize scales a size of the interface, drawn at the system's type size,
+// by the one the settings chose: the interface's text and its icons.
+func uiSize(n float32) float32 {
+	if uiTypeScale == 1 {
+		return n
+	}
+	return n * uiTypeScale
+}
+
+// applyUIType makes the frame draw the interface in the font and the type
+// size the settings chose, in place of the system's own, and sets the
+// scale the app's own sizes follow. Call it before anything is built: the
+// root's type reaches every text.
+func applyUIType(c *ui.Context) {
+	s := cfg.Get()
+	if s.UIFontFamily == "" && s.UIFontSize == 0 {
+		// The system's own: mygo's theme, which the desktop's text size
+		// already scaled.
+		uiTypeScale = typeScale(c.Theme().FontSize)
+		return
+	}
+	uiThemed = *c.Theme()
+	if s.UIFontFamily != "" {
+		uiThemed.Font = s.UIFontFamily
+	}
+	if s.UIFontSize > 0 {
+		// The desktop's own text size multiplies the chosen one, as it
+		// does mygo's theme.
+		uiThemed.FontSize = float32(s.UIFontSize) * c.Preferences().TextScale
+	}
+	c.SetTheme(&uiThemed)
+	uiTypeScale = typeScale(uiThemed.FontSize)
+}
+
+// typeScale is how many times larger than the app's own sizes text of size
+// is drawn.
+func typeScale(size float32) float32 {
+	if size <= 0 {
+		return 1
+	}
+	return size / uiFontBase()
 }
 
 func paletteFor(t *ui.Theme) *palette {

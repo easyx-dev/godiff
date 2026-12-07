@@ -125,7 +125,14 @@
   "keyActualSize": "Actual size",
 
   "settingsTitle": "Settings",
+  "settingsSectionAppearance": "Appearance",
+  "settingsThemeSystem": "System",
+  "settingsSectionDiff": "Diffs",
+  "settingsSectionCode": "Font",
   "settingsDone": "Done",
+  "settingsUIFont": "Interface font",
+  "settingsUIFontSize": "Interface font size",
+  "fontSystem": "System font",
   "settingsCodeFont": "Code font",
   "settingsCodeFontSize": "Code font size",
   "settingsLineHeight": "Line height",
@@ -151,8 +158,11 @@
 
   "loading": "Loading",
   "findInDiffs": "Find in diffs",
-  "changesDetected": "Local changes detected,",
-  "changesRefresh": "refresh to see them.",
+  "findNoMatches": "No matches",
+  "findNextTip": "Next match",
+  "findPreviousTip": "Previous match",
+  "findCloseTip": "Close find",
+  "refreshChangesTip": "Refresh changes (⌘R)",
   "dismiss": "Dismiss",
   "errUnableToRead": "Unable to read repository",
   "thinking": "Thinking…",
@@ -269,5 +279,11 @@
   "noMatchingCommits": "No matching commits",
   "rowUntrackedMore": "{count, plural, one {# untracked file not shown} other {# untracked files not shown}}",
   "noteUntrackedMore": "{count, plural, one {# untracked file is not shown.} other {# untracked files are not shown.}}",
-  "noteUntrackedDir": "Untracked directory is collapsed by default."
+  "noteUntrackedDir": "Untracked directory is collapsed by default.",
+  "submoduleLabel": "Submodule",
+  "noteSubmoduleNew": "Submodule added at {rev}.",
+  "noteSubmoduleDeleted": "Submodule removed.",
+  "noteSubmoduleModified": "Submodule has modified content.",
+  "noteSubmoduleChanged": "Submodule {old} → {new}.",
+  "noteSubmoduleMissing": "Submodule {old} → {new}, not checked out."
 }

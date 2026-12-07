@@ -6,7 +6,30 @@ All notable changes to Godiff are documented here, following
 
 ## [Unreleased]
 
+### Added
+
+- Automatic reload: the work tree is watched, and a change reloads the
+  review once the writes settle, keeping the file and line in view. The
+  toolbar's refresh button and <kbd>⌘R</kbd> refresh by hand.
+- Git submodules: a changed submodule is tagged **Submodule** in its
+  card's header, its row in the file tree and a commit's list of files, and
+  shows its own changed files in the tree, nested under its row, and in the
+  review with their diffs, read from the submodule's repository; it commits
+  as its gitlink.
+- The interface's font and type size are settings of their own
+  (`uiFontFamily` and `uiFontSize`), and everything the app draws but the
+  code follows them.
+
 ### Changed
+
+- Find in diffs moved into the toolbar, beside the refresh button, and
+  changes no longer wait in a banner to be refreshed.
+- The settings window is a form, its settings grouped under Appearance,
+  Diffs and Font: the labels line up beside the controls, the controls
+  share a width, and the actions sit at its foot. Its numbers are fields
+  with a stepper beside them, as AppKit draws them, in place of the
+  widgets' own − and + buttons, and the window keeps its actions in view
+  however large the type.
 
 - The code is laid out as `cmd/godiff` and `internal/…`: the app and its
   views in `internal/app`, the settings and remembered state in

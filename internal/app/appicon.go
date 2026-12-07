@@ -85,6 +85,7 @@ func closeAbout() {
 }
 
 func (a *about) view(c *ui.Context) {
+	applyUIType(c)
 	t := c.Theme()
 	pal := paletteFor(t)
 	c.Root().Background(pal.appBg)
@@ -98,13 +99,13 @@ func (a *about) view(c *ui.Context) {
 		if a.bitmap != nil {
 			ui.Image(c, a.bitmap).Size(96, 96)
 		} else {
-			ui.Icon(c, iconFileDiff).FontSize(48).TextColor(t.TextMuted)
+			ui.Icon(c, iconFileDiff).FontSize(uiSize(48)).TextColor(t.TextMuted)
 		}
-		ui.Text(c, "Godiff").FontSize(18).Margin(2, 0, 0)
-		ui.Text(c, locales.AboutVersion(version)).FontSize(13).TextColor(t.TextMuted)
-		ui.Text(c, locales.AboutBlurb()).FontSize(13).TextColor(t.TextMuted).
+		ui.Text(c, "Godiff").FontSize(uiSize(18)).Margin(2, 0, 0)
+		ui.Text(c, locales.AboutVersion(version)).FontSize(uiSize(13)).TextColor(t.TextMuted)
+		ui.Text(c, locales.AboutBlurb()).FontSize(uiSize(13)).TextColor(t.TextMuted).
 			TextAlign(ui.Center).MaxWidth(280)
-		ui.Text(c, locales.AboutCopyright()).FontSize(12).TextColor(t.TextMuted).Margin(2, 0, 0)
+		ui.Text(c, locales.AboutCopyright()).FontSize(uiSize(12)).TextColor(t.TextMuted).Margin(2, 0, 0)
 		if ui.Button(c, locales.AboutClose()).Clicked() {
 			closeAbout()
 		}

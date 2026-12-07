@@ -172,9 +172,11 @@ func (r *Repo) Resolve(rev string) (string, error) {
 }
 
 // diffArgs are the options of every diff: no colors, external tools or
-// prefixes of the user's configuration, and renames detected.
+// prefixes of the user's configuration, and renames detected. Submodule
+// changes show as the changes of the files under them, git reading the
+// submodule's own repository for them.
 func diffArgs(opts Options) []string {
-	args := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3", "--submodule=short"}
+	args := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3", "--submodule=diff"}
 	if !opts.ShowWhitespace {
 		args = append(args, "--ignore-space-at-eol", "-w")
 	}

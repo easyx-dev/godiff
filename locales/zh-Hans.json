@@ -125,7 +125,14 @@
   "keyActualSize": "恢复字号",
 
   "settingsTitle": "设置",
+  "settingsSectionAppearance": "外观",
+  "settingsThemeSystem": "跟随系统",
+  "settingsSectionDiff": "差异",
+  "settingsSectionCode": "字体",
   "settingsDone": "完成",
+  "settingsUIFont": "界面字体",
+  "settingsUIFontSize": "界面字号",
+  "fontSystem": "系统字体",
   "settingsCodeFont": "代码字体",
   "settingsCodeFontSize": "代码字号",
   "settingsLineHeight": "行高",
@@ -151,8 +158,11 @@
 
   "loading": "正在载入",
   "findInDiffs": "在差异中查找",
-  "changesDetected": "检测到本地变更，",
-  "changesRefresh": "刷新以查看。",
+  "findNoMatches": "无匹配",
+  "findNextTip": "下一个匹配",
+  "findPreviousTip": "上一个匹配",
+  "findCloseTip": "关闭查找",
+  "refreshChangesTip": "刷新变更 (⌘R)",
   "dismiss": "忽略",
   "errUnableToRead": "无法读取仓库",
   "thinking": "思考中…",
@@ -269,5 +279,11 @@
   "noMatchingCommits": "没有匹配的提交",
   "rowUntrackedMore": "{count, plural, other {未显示 # 个未跟踪文件}}",
   "noteUntrackedMore": "{count, plural, other {# 个未跟踪文件未显示。}}",
-  "noteUntrackedDir": "未跟踪的目录默认折叠。"
+  "noteUntrackedDir": "未跟踪的目录默认折叠。",
+  "submoduleLabel": "子模块",
+  "noteSubmoduleNew": "新增子模块，位于 {rev}。",
+  "noteSubmoduleDeleted": "子模块已移除。",
+  "noteSubmoduleModified": "子模块有未提交的改动。",
+  "noteSubmoduleChanged": "子模块 {old} → {new}。",
+  "noteSubmoduleMissing": "子模块 {old} → {new}，未检出。"
 }

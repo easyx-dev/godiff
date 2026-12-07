@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 )
 
 func (w *window) view(c *ui.Context) {
+	applyUIType(c)
 	if debugFrames {
 		start := time.Now()
 		defer func() {
@@ -31,6 +33,11 @@ func (w *window) view(c *ui.Context) {
 	if w.regroupPending {
 		w.regroupPending = false
 		w.regroup()
+	}
+	// The find bar's matches are found before the toolbar builds, which
+	// shows how many there are.
+	if len(w.files) > 0 && w.loadErr == nil && w.query != w.matchesFor && (w.finding || w.matchesFor != "") {
+		w.updateMatches()
 	}
 	// On macOS, the window shows the sidebar's material where nothing is
 	// drawn. Elsewhere it would show black, as under the translucent edge
@@ -92,8 +99,8 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 		}
 		// The repository: its name, and where it is.
 		ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Tooltip(w.repo.Root).Children(func() {
-			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(14).SingleLine()
-			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(uiSize(14)).SingleLine()
+			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(uiSize(12)).TextColor(t.TextMuted).SingleLine()
 		})
 		if w.branch != "" {
 			chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip(locales.BranchTooltip(w.branch))
@@ -110,9 +117,15 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 		}
 		ui.Spacer(c)
 		if !w.commitOpen {
-			// Find, and the layout.
-			if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
-				w.finding = !w.finding
+			// The find field takes the place of its button, the refresh,
+			// the grouping and the layout.
+			if w.finding {
+				w.findField(c)
+			} else if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
+				w.finding = true
+			}
+			if iconButton(c, iconRefresh, locales.RefreshChangesTip()).Clicked() {
+				w.refresh()
 			}
 			w.groupControl(c, pal)
 			w.layoutControl(c, pal)
@@ -120,12 +133,88 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 	})
 }
 
+// findField is the find in the diffs, in the toolbar: a field, how many
+// matches there are, and the buttons moving between them. It takes the
+// focus as it opens.
+func (w *window) findField(c *ui.Context) {
+	t := c.Theme()
+	// It shrinks before the controls beside it are pushed out of the
+	// window, as the sidebar leaves little of a narrow one.
+	box := ui.Row(c).Height(28).Width(268).Shrink(1).MinWidth(120).Padding(0, 5, 0, 8).Gap(5).Radius(7).Background(colField)
+	// The field's state goes as it closes, opening anew with the focus.
+	opening := ui.Local(box, "find-opened", func() bool { return true })
+	box.Children(func() {
+		ui.Icon(c, iconSearch).FontSize(uiSize(14)).TextColor(t.TextMuted)
+		in := ui.TextInputBase(c, &w.query).Placeholder(locales.FindInDiffs()).Label(locales.FindInDiffs()).
+			FontSize(13).Grow(1).MinWidth(0)
+		if *opening {
+			*opening = false
+			in.Focus()
+		}
+		if in.Focused() {
+			box.Shadow(0, 0, 0, 3, t.Focus.Alpha(0.45))
+			w.typing = true
+		}
+		if in.Changed() {
+			// A new query starts at its first match.
+			w.match = 0
+			w.showMatch()
+		}
+		if in.Submitted() {
+			w.stepMatch(1)
+		}
+		if q := strings.TrimSpace(w.query); q != "" {
+			label := locales.FindNoMatches()
+			if len(w.matches) > 0 {
+				label = fmt.Sprintf("%d/%d", w.match+1, len(w.matches))
+			}
+			ui.Text(c, label).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(t.TextMuted).Shrink(0)
+		}
+		nav := func(svg *ui.SVG, tip string, d int) {
+			b := ui.ButtonBase(c).Size(22, 22).Radius(5).Center().Label(tip).Tooltip(tip).TextColor(t.TextMuted)
+			if len(w.matches) > 0 {
+				b.Cursor(ui.CursorPointer)
+			} else {
+				b.Disabled(true)
+			}
+			if b.Hovered() && len(w.matches) > 0 {
+				b.Background(colHoverSoft)
+			}
+			b.Children(func() { ui.Icon(c, svg).FontSize(uiSize(13)) })
+			if b.Clicked() {
+				w.stepMatch(d)
+			}
+		}
+		nav(iconArrowUp, locales.FindPreviousTip(), -1)
+		nav(iconArrowDown, locales.FindNextTip(), 1)
+		if iconButton(c, iconClose, locales.FindCloseTip()).Size(22, 22).Clicked() {
+			w.closeFind()
+		}
+	})
+}
+
+// stepMatch moves the current match by d, round the ends, and shows it.
+func (w *window) stepMatch(d int) {
+	if len(w.matches) == 0 {
+		return
+	}
+	w.match = (w.match + d + len(w.matches)) % len(w.matches)
+	w.showMatch()
+}
+
+// closeFind closes the find bar, and shows every file again.
+func (w *window) closeFind() {
+	w.finding = false
+	w.query, w.match = "", 0
+	w.rowsDirty = true
+}
+
 // chip is a label in a pill, as the branch.
 func chip(c *ui.Context, pal *palette, svg *ui.SVG, label string, color ui.Color) ui.Element {
 	return ui.Row(c).Gap(5).Padding(3, 8).Radius(12).Background(colChip).
 		Border(1, colChipBorder).TextColor(color).Shrink(1).MinWidth(0).MaxWidth(240).Children(func() {
-		ui.Icon(c, svg).FontSize(13)
-		ui.Text(c, label).FontSize(13).SingleLine()
+		ui.Icon(c, svg).FontSize(uiSize(13))
+		ui.Text(c, label).FontSize(uiSize(13)).SingleLine()
 	})
 }
 
@@ -154,7 +243,7 @@ func (w *window) layoutControl(c *ui.Context, pal *palette) {
 					w.rowsDirty = true
 				}
 			})
-			s.Children(func() { ui.Icon(c, it.icon).FontSize(15) })
+			s.Children(func() { ui.Icon(c, it.icon).FontSize(uiSize(15)) })
 		}
 	})
 
@@ -163,41 +252,15 @@ func (w *window) layoutControl(c *ui.Context, pal *palette) {
 // mainArea shows the review, the commit view, or why there is nothing,
 // and reports whether it built the review list in this pass.
 func (w *window) mainArea(c *ui.Context, pal *palette) bool {
-	t := c.Theme()
 	if w.commitOpen && w.source.kind == sourceWorkingTree {
 		w.commitView(c)
 		return false
 	}
-	if w.changed {
-		ui.Row(c).Justify(ui.Center).Padding(8, 12, 0).Children(func() {
-			ui.Row(c).Gap(6).Padding(5, 6, 5, 12).Radius(16).Background(pal.viewed.Alpha(0.1).Over(pal.codeBg)).
-				Border(1, pal.viewed.Alpha(0.2)).Children(func() {
-				ui.Text(c, locales.ChangesDetected()).FontSize(14).TextColor(pal.viewed.Mix(t.Text, 0.6))
-				ref := ui.ButtonBase(c).FocusRing(true).Cursor(ui.CursorPointer).Children(func() {
-					ui.Text(c, locales.ChangesRefresh()).FontSize(14).Underline().TextColor(pal.viewed.Mix(t.Text, 0.6))
-				})
-				if ref.Clicked() {
-					w.refresh()
-				}
-				if iconButton(c, iconClose, locales.Dismiss()).Size(22, 22).Clicked() {
-					w.changed = false
-				}
-			})
-		})
-	}
 	if len(w.files) > 0 && w.loadErr == nil {
 		w.scopeBar(c, pal)
 	}
-	find := ui.FindBar(c, &w.finding, &w.query, len(w.matches), &w.match).Label(locales.FindInDiffs())
-	if find.FocusWithin() {
-		w.typing = true
-	}
-	if find.Changed() {
-		w.showMatch()
-	}
-	if w.query != w.matchesFor && (w.finding || w.matchesFor != "") {
-		w.rowsDirty = true
-	}
+	// The find field lives in the toolbar; here only its effect on the
+	// rows is kept: every file shows again once it closes.
 	if !w.finding && w.matchesFor != "" {
 		w.query = ""
 		w.rowsDirty = true
@@ -247,6 +310,8 @@ func (w *window) mainArea(c *ui.Context, pal *palette) bool {
 			w.buildRows()
 		}
 		if len(w.rows) == 0 {
+			// Nothing shows: no place to return to.
+			w.place = nil
 			title, detail := locales.NoMatchingFiles(), strings.TrimSpace(w.filter)
 			if w.searching() {
 				title, detail = locales.NoMatchesInDiffs(), strings.TrimSpace(w.query)
@@ -271,14 +336,14 @@ func (w *window) commitMessage(c *ui.Context, pal *palette) ui.Element {
 		ui.Row(c).Gap(10).Children(func() {
 			ui.Avatar(c, cm.Author, nil).Size(26, 26)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Text(c, cm.Subject).FontSize(14).SingleLine().Selectable().Cursor(ui.CursorText)
-				ui.Text(c, locales.CommittedBy(cm.Author, relativeTime(w.now, cm.Time))).FontSize(12).TextColor(t.TextMuted).
+				ui.Text(c, cm.Subject).FontSize(uiSize(14)).SingleLine().Selectable().Cursor(ui.CursorText)
+				ui.Text(c, locales.CommittedBy(cm.Author, relativeTime(w.now, cm.Time))).FontSize(uiSize(12)).TextColor(t.TextMuted).
 					Tooltip(cm.Email + " · " + cm.Time.Format("Mon Jan 2 15:04:05 2006"))
 			})
-			ui.Text(c, shortHash(cm.Hash)).Font(w.codeFont()).FontSize(13).TextColor(pal.ref).Selectable().Cursor(ui.CursorText)
+			ui.Text(c, shortHash(cm.Hash)).Font(w.codeFont()).FontSize(uiSize(13)).TextColor(pal.ref).Selectable().Cursor(ui.CursorText)
 		})
 		if cm.Body != "" {
-			ui.Text(c, cm.Body).FontSize(14).Selectable().Cursor(ui.CursorText).Padding(4, 0, 0, 36).TextColor(t.Text.Alpha(0.85))
+			ui.Text(c, cm.Body).FontSize(uiSize(14)).Selectable().Cursor(ui.CursorText).Padding(4, 0, 0, 36).TextColor(t.Text.Alpha(0.85))
 		}
 	})
 }
@@ -288,10 +353,10 @@ func emptyPanel(c *ui.Context, pal *palette, title, detail string, actions func(
 	t := c.Theme()
 	ui.Column(c).Grow(1).Center().Padding(24).Children(func() {
 		ui.Column(c).MaxWidth(520).Padding(28).Gap(10).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconFileDiff).FontSize(28).TextColor(t.TextMuted)
-			ui.Text(c, title).FontSize(15).TextAlign(ui.Center)
+			ui.Icon(c, iconFileDiff).FontSize(uiSize(28)).TextColor(t.TextMuted)
+			ui.Text(c, title).FontSize(uiSize(15)).TextAlign(ui.Center)
 			if detail != "" {
-				ui.Text(c, detail).FontSize(14).Font(defaultCodeFont).TextColor(t.TextMuted).TextAlign(ui.Center).Selectable().Cursor(ui.CursorText)
+				ui.Text(c, detail).FontSize(uiSize(14)).Font(defaultCodeFont).TextColor(t.TextMuted).TextAlign(ui.Center).Selectable().Cursor(ui.CursorText)
 			}
 			if actions != nil {
 				ui.Row(c).Gap(8).Margin(6, 0, 0).Children(actions)
@@ -307,7 +372,7 @@ const thinkingDelay = 200 * time.Millisecond
 func thinking(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Grow(1).Center().Children(func() {
-		label := ui.Text(c, locales.Thinking()).Italic().FontSize(14).Font(defaultCodeFont).TextColor(t.TextMuted)
+		label := ui.Text(c, locales.Thinking()).Italic().FontSize(uiSize(14)).Font(defaultCodeFont).TextColor(t.TextMuted)
 		label.Opacity(0.5 + 0.5*label.Loop("pulse", 1600*time.Millisecond, ui.Bounce(ui.EaseInOut)))
 	})
 }
@@ -317,6 +382,10 @@ func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 		w.paletteOpen = !w.paletteOpen
 		w.paletteRow = 0
+	}
+	// Escape closes the find field, which holds the keys while it is open.
+	if w.finding && c.Shortcut(0, ui.KeyEscape) {
+		w.closeFind()
 	}
 	// Keys that type text belong to the fields: these work while no field
 	// had the focus in the last frame.
@@ -348,6 +417,7 @@ type welcome struct {
 }
 
 func (v *welcome) view(c *ui.Context) {
+	applyUIType(c)
 	t := c.Theme()
 	pal := paletteFor(t)
 	c.Root().Background(pal.appBg).LetterSpacing(textSpacing)
