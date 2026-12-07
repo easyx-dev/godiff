@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// groupMode is how the review groups its files, as pulls.review does: by
-// their kind, or not at all.
+// groupMode is how the review groups its files: by their kind, or not at
+// all.
 type groupMode uint8
 
 const (
@@ -25,7 +25,7 @@ type fileGroup struct {
 	summary    string
 }
 
-// kind is a kind of file, as pulls.review's rules sort them.
+// kind is a kind of file.
 type kind struct{ key, label, summary string }
 
 // kinds are the kinds of files, in the order their groups show.
