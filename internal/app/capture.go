@@ -57,12 +57,21 @@ func (w *window) debugSetup(setup string) {
 		w.setSource(source{kind: sourceCommit, ref: hash})
 		return
 	}
+	// The Files tab on a file of the repository: its preview or its source,
+	// as ⟨file:README.md⟩.
+	if path, ok := strings.CutPrefix(setup, "file:"); ok {
+		w.tab, w.sidebarShown = 2, true
+		w.openFile(path)
+		return
+	}
 	switch setup {
 	case "unified":
 		w.settings.DiffStyle = "unified"
 		w.rowsDirty = true
 	case "history":
 		w.tab = 1
+	case "files":
+		w.tab, w.sidebarShown = 2, true
 	case "commit":
 		w.toggleCommit()
 	case "palette":

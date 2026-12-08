@@ -78,14 +78,22 @@ func buildMenu() *mygo.Menu {
 			{Role: mygo.RolePaste},
 			{Role: mygo.RoleSelectAll},
 			mygo.Separator(),
-			{Label: locales.EditFindInDiffs(), Accelerator: "CmdOrCtrl+F", Click: inWindow(func(w *window) { w.finding = true })},
+			{Label: locales.EditFindInDiffs(), Accelerator: "CmdOrCtrl+F", Click: inWindow(func(w *window) {
+				// The Files tab reads one file: ⌘F finds in it.
+				if w.tab == 2 {
+					w.fileFind()
+					return
+				}
+				w.finding = true
+			})},
 			{Label: locales.EditFilterFiles(), Accelerator: "CmdOrCtrl+P", Click: inWindow(func(w *window) { w.focusFilter() })},
 		}},
 		{Label: locales.MenuView(), Submenu: []*mygo.MenuItem{
 			{Label: locales.ViewCommandBar(), Accelerator: "CmdOrCtrl+K", Click: inWindow(func(w *window) { w.paletteOpen = !w.paletteOpen })},
 			{Label: locales.ViewToggleSidebar(), Accelerator: "CmdOrCtrl+Shift+B", Click: inWindow(func(w *window) { w.toggleSidebar() })},
-			{Label: locales.ViewFiles(), Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 0, true })},
+			{Label: locales.ViewChanges(), Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 0, true })},
 			{Label: locales.ViewHistory(), Accelerator: "CmdOrCtrl+2", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 1, true })},
+			{Label: locales.ViewFiles(), Accelerator: "CmdOrCtrl+3", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 2, true })},
 			mygo.Separator(),
 			{Label: locales.ViewGroupFiles(), Submenu: []*mygo.MenuItem{
 				{Label: locales.GroupNotAtAll(), Click: inWindow(func(w *window) { w.setGrouping(groupNone) })},

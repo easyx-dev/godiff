@@ -81,7 +81,6 @@ type window struct {
 	filterFocus  bool
 	treeList     ui.ListState
 	treeSel      string // the key of the row chosen
-	treeRows     []treeRow
 	closedDirs   map[string]bool
 	treeItems    map[string]*treeNode
 	treeRoots    []string
@@ -123,6 +122,11 @@ type window struct {
 	held []func()
 	// typing is set while a field has the focus, whose keys are its own.
 	typing bool
+
+	// The Files tab: the files of the work tree, the viewer, and the
+	// changes by path, for the tree's status letters.
+	browse browseState
+	byPath map[string]*fileState
 
 	// Find in diffs, its field in the toolbar.
 	finding     bool
@@ -255,6 +259,7 @@ func openWindow(dir string, src source) error {
 	go noteRecent(repo.Root)
 	w.load()
 	w.loadHistory()
+	w.loadFiles()
 	go w.watch(stop)
 	w.captureIfAsked()
 	return nil
@@ -278,8 +283,16 @@ func newWindow(repo *git.Repo, src source) *window {
 		commitTimes:  map[string]commitTime{},
 		reloaded:     map[string]bool{},
 		fileMatches:  map[int]bool{},
-		selFile:      -1,
-		selHunk:      -1,
+		byPath:       map[string]*fileState{},
+		browse: browseState{
+			row:     -1,
+			open:    map[string]bool{},
+			dirs:    map[string][]browseEntry{},
+			isDir:   map[string]bool{},
+			ignored: map[string]bool{},
+		},
+		selFile: -1,
+		selHunk: -1,
 	}
 	w.dragWidth = w.sidebarWidth
 	w.list.Key = func(i int) any { return w.key(&w.rows[i]) }
@@ -419,6 +432,7 @@ func (w *window) switchTo(src source) {
 	}
 	w.source = src
 	w.files, w.rows, w.commit, w.groups = nil, nil, nil, nil
+	w.byPath = map[string]*fileState{}
 	// The tree refers to the files by their index: it goes with them.
 	w.buildTree()
 	w.loadErr = nil
@@ -659,6 +673,10 @@ func (w *window) setFiles(files []*diff.File) {
 		next = append(next, fs)
 	}
 	w.files = next
+	w.byPath = make(map[string]*fileState, len(next))
+	for _, fs := range next {
+		w.byPath[fs.Path] = fs
+	}
 	w.regroup()
 }
 
@@ -1129,8 +1147,8 @@ func (w *window) checkChanges(stop chan struct{}) {
 	w.reload(src)
 }
 
-// reload loads the source again, and the history, when it is still the one
-// shown and nothing is loading.
+// reload loads the source again, the history, and the files of the work
+// tree, when it is still the one shown and nothing is loading.
 func (w *window) reload(src source) {
 	w.update(func() {
 		if w.source != src || w.loading || w.win != nil && w.win.IsDestroyed() {
@@ -1138,6 +1156,8 @@ func (w *window) reload(src source) {
 		}
 		w.load()
 		w.loadHistory()
+		w.loadFiles()
+		w.reloadFile()
 	})
 }
 
@@ -1151,10 +1171,13 @@ func (w *window) mainThread(fn func()) {
 	mygo.RunOnMain(fn)
 }
 
-// refresh loads the source again, and the history.
+// refresh loads the source again, the history, and the files of the work
+// tree.
 func (w *window) refresh() {
 	w.load()
 	w.loadHistory()
+	w.loadFiles()
+	w.reloadFile()
 }
 
 // place is where the surface stood before a reload: the row at its top,

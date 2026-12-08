@@ -322,6 +322,10 @@ func (w *window) sidebar(c *ui.Context) {
 				}
 			case 1:
 				searchInput(c, &w.historyFilter, locales.FilterHistory(), &w.filterFocus, &w.typing)
+			case 2:
+				if searchInput(c, &w.browse.filter, locales.FilterFiles(), &w.browse.filterFocus, &w.typing) {
+					w.filterFiles()
+				}
 			}
 		})
 		switch w.tab {
@@ -329,6 +333,8 @@ func (w *window) sidebar(c *ui.Context) {
 			w.fileTree(c)
 		case 1:
 			w.historyView(c)
+		case 2:
+			w.filesSidebar(c)
 		}
 		w.sidebarFooter(c, pal)
 	})
@@ -347,8 +353,8 @@ func (w *window) sidebarBg(t *ui.Theme) ui.Color {
 // their controls on the traffic lights of a window with an inset title bar.
 const titleBarHeight = 52
 
-// tabControl switches the sidebar between the files and the history, and
-// reports a switch.
+// tabControl switches the sidebar between the changes, the history and
+// the files of the work tree, and reports a switch.
 func (w *window) tabControl(c *ui.Context) bool {
 	t := c.Theme()
 	pal := paletteFor(t)
@@ -356,7 +362,7 @@ func (w *window) tabControl(c *ui.Context) bool {
 		icon *ui.SVG
 		name string
 	}
-	items := []item{{iconTree, locales.FilesTab()}, {iconHistory, locales.HistoryTab()}}
+	items := []item{{iconTree, locales.ChangesTab()}, {iconHistory, locales.HistoryTab()}, {iconFolder, locales.FilesTab()}}
 	seg := ui.SegmentedBase(c, &w.tab, len(items))
 	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrackStrong).Label(locales.SettingsSidebar()).Children(func() {
 		for i, it := range items {
@@ -435,12 +441,6 @@ func iconButton(c *ui.Context, svg *ui.SVG, tip string) ui.Element {
 	return b
 }
 
-// treeRow is a row of the file tree as it shows: an item and its depth.
-type treeRow struct {
-	key   string
-	depth int
-}
-
 // visibleTree lists the rows of the tree, inside the directories open.
 func (w *window) visibleTree() []treeRow {
 	var rows []treeRow
@@ -474,8 +474,11 @@ func (w *window) fileTree(c *ui.Context) {
 		return
 	}
 	rows := w.visibleTree()
-	w.treeRows = rows
-	choose := func(key string) {
+	choose := func(i int) {
+		if i < 0 || i >= len(rows) {
+			return
+		}
+		key := rows[i].key
 		w.treeSel = key
 		// A submodule's row is a directory, but it stands for a change of
 		// its own: choosing it shows its card, and the diff under it.
@@ -484,179 +487,60 @@ func (w *window) fileTree(c *ui.Context) {
 			w.revealFile(n.file)
 		}
 	}
-	w.treeList.Key = func(i int) any { return rows[i].key }
-	w.treeList.Label = func(i int) string {
-		if n := w.treeItems[rows[i].key]; n != nil {
-			return n.name
-		}
-		return ""
-	}
-	ui.List(c, &w.treeList, len(rows), func(i int) {
-		focused := w.treeList.FocusWithin(c)
-		key := rows[i].key
-		n := w.treeItems[key]
-		if n == nil {
-			return
-		}
-		selected := key == w.treeSel
-		row := ui.Row(c).Height(28).Padding(0, 8, 0, 6+float32(rows[i].depth)*14).Gap(5).Radius(6).MinWidth(0).Cursor(ui.CursorPointer)
-		textColor := t.Text
-		switch {
-		case selected && focused:
-			row.Background(t.Accent)
-			textColor = t.AccentText
-		case selected:
-			row.Background(colRowHover)
-		case row.Hovered():
-			row.Background(colChip)
-		}
-		if row.Pressed() && (!selected || w.commitOpen) {
-			choose(key)
-		}
-		if row.Clicked() {
-			if n.dir {
-				// A submodule's row discloses the changes of its own, as
-				// any directory does.
-				w.closedDirs[key] = !w.closedDirs[key]
+	w.tree(c, &treeView{
+		Rows: rows,
+		Sel:  &w.treeSel,
+		List: &w.treeList,
+		Name: func(key string) string {
+			if n := w.treeItems[key]; n != nil {
+				return n.name
 			}
-			choose(key)
-		}
-		muted := t.TextMuted
-		if selected && focused {
-			muted = t.AccentText.Alpha(0.8)
-		}
-		row.TextColor(textColor).Children(func() {
-			arrow := ui.Box(c).Size(14, 14).Center().Shrink(0)
-			if n.dir {
-				if len(n.children) > 0 {
-					arrow.Children(func() {
-						ic := ui.Icon(c, iconChevronDown).FontSize(uiSize(13)).TextColor(muted)
-						target := float32(0)
-						if w.closedDirs[key] {
-							target = -90
-						}
-						ic.Rotate(ic.Animate("rot", target, 150*time.Millisecond))
-					})
-				}
-				if n.file >= 0 {
-					// A submodule: its gitlink, with the changes of its own
-					// under it, as a file of the review.
-					f := w.files[n.file]
-					viewed := w.isViewed(f)
-					icon := fileIcon(c, f, uiSize(14))
-					if selected && focused {
-						icon.TextColor(muted)
-					}
-					name := ui.Text(c, n.name).FontSize(uiSize(14)).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(n.name)
-					if viewed && !(selected && focused) {
-						name.TextColor(t.TextMuted)
-					}
-					submoduleTag(c, true, selected && focused)
-					if countable(f) && (f.Additions > 0 || f.Deletions > 0) {
-						ui.Textf(c, "+%s -%s", compact(f.Additions), compact(f.Deletions)).
-							Font(w.codeFont()).FontSize(uiSize(10)).TextColor(muted).Shrink(0)
-					}
-					letter := statusColor(f.Status, pal, t)
-					switch {
-					case selected && focused:
-						letter = t.AccentText
-					case viewed:
-						letter = t.TextMuted
-					case w.reloaded[f.Path]:
-						letter = pal.ref
-					}
-					ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(letter).
-						Width(12).TextAlign(ui.Center).Shrink(0).Tooltip(f.Status.Label())
-					return
-				}
-				if n.group >= 0 && n.group < len(w.groups) {
-					g := &w.groups[n.group]
-					ui.Icon(c, iconLayers).FontSize(uiSize(14)).TextColor(muted)
-					ui.Text(c, n.name).FontSize(uiSize(14)).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(g.summary)
-					ui.Textf(c, "%d", w.treeCount(key)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(muted).Shrink(0)
-					return
-				}
-				ui.Icon(c, iconFolder).FontSize(uiSize(14)).TextColor(muted)
-				ui.Text(c, n.name).FontSize(uiSize(14)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			return ""
+		},
+		Dir:    func(key string) bool { n := w.treeItems[key]; return n != nil && n.dir },
+		Branch: func(key string) bool { n := w.treeItems[key]; return n != nil && len(n.children) > 0 },
+		Open:   func(key string) bool { return !w.closedDirs[key] },
+		Toggle: func(key string) { w.closedDirs[key] = !w.closedDirs[key] },
+		Choose: choose,
+		Again:  w.commitOpen,
+		Row: func(c *ui.Context, i int, selected, focused bool) {
+			key := rows[i].key
+			n := w.treeItems[key]
+			if n == nil {
 				return
 			}
-			f := w.files[n.file]
-			viewed := w.isViewed(f)
-			icon := fileIcon(c, f, uiSize(14))
+			muted := t.TextMuted
 			if selected && focused {
-				icon.TextColor(muted)
+				muted = t.AccentText.Alpha(0.8)
 			}
-			name := ui.Text(c, n.name).FontSize(uiSize(14)).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(n.name)
-			if viewed && !(selected && focused) {
-				name.TextColor(t.TextMuted)
-			}
-			if countable(f) && (f.Additions > 0 || f.Deletions > 0) {
-				ui.Textf(c, "+%s -%s", compact(f.Additions), compact(f.Deletions)).
-					Font(w.codeFont()).FontSize(uiSize(10)).TextColor(muted).Shrink(0).
-					Tooltip(locales.AddedLines(f.Additions) + ", " + locales.RemovedLines(f.Deletions))
-			}
-			letter := statusColor(f.Status, pal, t)
 			switch {
-			case selected && focused:
-				letter = t.AccentText
-			case viewed:
-				letter = t.TextMuted
-			case w.reloaded[f.Path]:
-				letter = pal.ref
-			}
-			ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(letter).
-				Width(12).TextAlign(ui.Center).Shrink(0).Tooltip(f.Status.Label())
-		})
-	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label(locales.ChangedFiles())
-
-	// The keys move the choice, open and close directories.
-	at := -1
-	for i, r := range rows {
-		if r.key == w.treeSel {
-			at = i
-		}
-	}
-	move := func(i int) {
-		if i >= 0 && i < len(rows) {
-			choose(rows[i].key)
-			w.treeList.ScrollIntoView(i)
-		}
-	}
-	if w.treeList.Shortcut(c, 0, ui.KeyDown) {
-		move(at + 1)
-	}
-	if w.treeList.Shortcut(c, 0, ui.KeyUp) {
-		move(max(at-1, 0))
-	}
-	if w.treeList.Shortcut(c, 0, ui.KeyHome) {
-		move(0)
-	}
-	if w.treeList.Shortcut(c, 0, ui.KeyEnd) {
-		move(len(rows) - 1)
-	}
-	if at >= 0 {
-		n := w.treeItems[rows[at].key]
-		if w.treeList.Shortcut(c, 0, ui.KeyRight) && n != nil && n.dir {
-			if w.closedDirs[rows[at].key] {
-				w.closedDirs[rows[at].key] = false
-			} else {
-				move(at + 1)
-			}
-		}
-		if w.treeList.Shortcut(c, 0, ui.KeyLeft) {
-			if n != nil && n.dir && !w.closedDirs[rows[at].key] {
-				w.closedDirs[rows[at].key] = true
-			} else {
-				// To the directory holding it.
-				for j := at - 1; j >= 0; j-- {
-					if rows[j].depth < rows[at].depth {
-						move(j)
-						break
-					}
+			case n.file >= 0:
+				// A file's row, or a submodule's gitlink, with the changes
+				// of its own under it.
+				f := w.files[n.file]
+				var tag func()
+				if n.dir {
+					tag = func() { submoduleTag(c, true, selected && focused) }
 				}
+				w.treeFileRow(c, pal, treeFile{
+					Label:   n.name,
+					Tooltip: n.name,
+					Icon:    func() ui.Element { return fileIcon(c, f, uiSize(14)) },
+					Change:  f,
+					Tag:     tag,
+					Counts:  true,
+				}, selected, focused)
+			case n.group >= 0 && n.group < len(w.groups):
+				g := &w.groups[n.group]
+				ui.Icon(c, iconLayers).FontSize(uiSize(14)).TextColor(muted)
+				ui.Text(c, n.name).FontSize(uiSize(14)).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(g.summary)
+				ui.Textf(c, "%d", w.treeCount(key)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(muted).Shrink(0)
+			default:
+				treeDirRow(c, n.name, muted, false)
 			}
-		}
-	}
+		},
+		Label: locales.ChangedFiles(),
+	})
 }
 
 // treeCount counts the files under a row of the tree.
@@ -872,6 +756,18 @@ func (w *window) sidebarFooter(c *ui.Context, pal *palette) {
 		}
 	}
 	canCommit := w.tab == 0 && w.source.kind == sourceWorkingTree && len(w.files) > 0
+	// The Files tab says how many files the filter matches, and how many of
+	// them the tree holds.
+	if w.tab == 2 && w.browse.filtering() {
+		label := locales.FilesMatches(w.browse.matches)
+		if w.browse.shown < w.browse.matches {
+			label = locales.FilesMatchesTruncated(fmt.Sprint(w.browse.shown), fmt.Sprint(w.browse.matches))
+		}
+		ui.Row(c).MinHeight(32).Padding(4, 10).BorderWidth(1, 0, 0, 0).BorderColor(pal.cardBorder).Children(func() {
+			ui.Text(c, label).FontSize(uiSize(12)).TextColor(t.TextMuted)
+		})
+		return
+	}
 	if !(counted && w.tab == 0) && !canCommit {
 		return
 	}

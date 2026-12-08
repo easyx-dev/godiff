@@ -118,17 +118,22 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 		ui.Spacer(c)
 		if !w.commitOpen {
 			// The find field takes the place of its button, the refresh,
-			// the grouping and the layout.
-			if w.finding {
-				w.findField(c)
-			} else if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
-				w.finding = true
+			// the grouping and the layout. The Files tab reads one file
+			// rather than the diffs, so only the refresh is its own.
+			if w.tab != 2 {
+				if w.finding {
+					w.findField(c)
+				} else if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
+					w.finding = true
+				}
 			}
 			if iconButton(c, iconRefresh, locales.RefreshChangesTip()).Clicked() {
 				w.refresh()
 			}
-			w.groupControl(c, pal)
-			w.layoutControl(c, pal)
+			if w.tab != 2 {
+				w.groupControl(c, pal)
+				w.layoutControl(c, pal)
+			}
 		}
 	})
 }
@@ -249,9 +254,14 @@ func (w *window) layoutControl(c *ui.Context, pal *palette) {
 
 }
 
-// mainArea shows the review, the commit view, or why there is nothing,
-// and reports whether it built the review list in this pass.
+// mainArea shows the review, the commit view, the file the Files tab
+// chose, or why there is nothing, and reports whether it built the review
+// list in this pass.
 func (w *window) mainArea(c *ui.Context, pal *palette) bool {
+	if w.tab == 2 {
+		w.filesView(c, pal)
+		return false
+	}
 	if w.commitOpen && w.source.kind == sourceWorkingTree {
 		w.commitView(c)
 		return false

@@ -214,6 +214,16 @@ func (msgs Messages) ViewFiles() string {
 	return Catalog.Format(msgs.locale, "viewFiles", nil)
 }
 
+// ViewChanges says "Changes"
+// in the language the app shows.
+func ViewChanges() string { return In(i18n.Locale()).ViewChanges() }
+
+// ViewChanges says "Changes"
+// in the language of msgs.
+func (msgs Messages) ViewChanges() string {
+	return Catalog.Format(msgs.locale, "viewChanges", nil)
+}
+
 // ViewHistory says "History"
 // in the language the app shows.
 func ViewHistory() string { return In(i18n.Locale()).ViewHistory() }
@@ -534,11 +544,21 @@ func (msgs Messages) CmdOpenFolder() string {
 	return Catalog.Format(msgs.locale, "cmdOpenFolder", nil)
 }
 
-// CmdShowFiles says "Show File Tree"
+// CmdShowChanges says "Show Changes"
+// in the language the app shows.
+func CmdShowChanges() string { return In(i18n.Locale()).CmdShowChanges() }
+
+// CmdShowChanges says "Show Changes"
+// in the language of msgs.
+func (msgs Messages) CmdShowChanges() string {
+	return Catalog.Format(msgs.locale, "cmdShowChanges", nil)
+}
+
+// CmdShowFiles says "Show Files"
 // in the language the app shows.
 func CmdShowFiles() string { return In(i18n.Locale()).CmdShowFiles() }
 
-// CmdShowFiles says "Show File Tree"
+// CmdShowFiles says "Show Files"
 // in the language of msgs.
 func (msgs Messages) CmdShowFiles() string {
 	return Catalog.Format(msgs.locale, "cmdShowFiles", nil)
@@ -1042,6 +1062,16 @@ func KeyFilterFiles() string { return In(i18n.Locale()).KeyFilterFiles() }
 // in the language of msgs.
 func (msgs Messages) KeyFilterFiles() string {
 	return Catalog.Format(msgs.locale, "keyFilterFiles", nil)
+}
+
+// KeyShowFiles says "Show files"
+// in the language the app shows.
+func KeyShowFiles() string { return In(i18n.Locale()).KeyShowFiles() }
+
+// KeyShowFiles says "Show files"
+// in the language of msgs.
+func (msgs Messages) KeyShowFiles() string {
+	return Catalog.Format(msgs.locale, "keyShowFiles", nil)
 }
 
 // KeyNextHunk says "Next hunk"
@@ -1724,11 +1754,21 @@ func (msgs Messages) FilterFiles() string {
 	return Catalog.Format(msgs.locale, "filterFiles", nil)
 }
 
-// FilesTab says "Files (⌘1)"
+// ChangesTab says "Changes (⌘1)"
+// in the language the app shows.
+func ChangesTab() string { return In(i18n.Locale()).ChangesTab() }
+
+// ChangesTab says "Changes (⌘1)"
+// in the language of msgs.
+func (msgs Messages) ChangesTab() string {
+	return Catalog.Format(msgs.locale, "changesTab", nil)
+}
+
+// FilesTab says "Files (⌘3)"
 // in the language the app shows.
 func FilesTab() string { return In(i18n.Locale()).FilesTab() }
 
-// FilesTab says "Files (⌘1)"
+// FilesTab says "Files (⌘3)"
 // in the language of msgs.
 func (msgs Messages) FilesTab() string {
 	return Catalog.Format(msgs.locale, "filesTab", nil)
@@ -2174,6 +2214,148 @@ func NoNewImage() string { return In(i18n.Locale()).NoNewImage() }
 // in the language of msgs.
 func (msgs Messages) NoNewImage() string {
 	return Catalog.Format(msgs.locale, "noNewImage", nil)
+}
+
+// AllFiles says "All files"
+// in the language the app shows.
+func AllFiles() string { return In(i18n.Locale()).AllFiles() }
+
+// AllFiles says "All files"
+// in the language of msgs.
+func (msgs Messages) AllFiles() string {
+	return Catalog.Format(msgs.locale, "allFiles", nil)
+}
+
+// EmptyRepository says "No files yet"
+// in the language the app shows.
+func EmptyRepository() string { return In(i18n.Locale()).EmptyRepository() }
+
+// EmptyRepository says "No files yet"
+// in the language of msgs.
+func (msgs Messages) EmptyRepository() string {
+	return Catalog.Format(msgs.locale, "emptyRepository", nil)
+}
+
+// FilesMatches says "{count, plural, one {# match} other {# matches}}"
+// in the language the app shows.
+func FilesMatches(count int) string { return In(i18n.Locale()).FilesMatches(count) }
+
+// FilesMatches says "{count, plural, one {# match} other {# matches}}"
+// in the language of msgs.
+func (msgs Messages) FilesMatches(count int) string {
+	return Catalog.Format(msgs.locale, "filesMatches", map[string]any{"count": count})
+}
+
+// FilesMatchesTruncated says "first {shown} of {count} matches"
+// in the language the app shows.
+func FilesMatchesTruncated(shown string, count string) string {
+	return In(i18n.Locale()).FilesMatchesTruncated(shown, count)
+}
+
+// FilesMatchesTruncated says "first {shown} of {count} matches"
+// in the language of msgs.
+func (msgs Messages) FilesMatchesTruncated(shown string, count string) string {
+	return Catalog.Format(msgs.locale, "filesMatchesTruncated", map[string]any{"shown": shown, "count": count})
+}
+
+// FilesEmptyTitle says "Select a file"
+// in the language the app shows.
+func FilesEmptyTitle() string { return In(i18n.Locale()).FilesEmptyTitle() }
+
+// FilesEmptyTitle says "Select a file"
+// in the language of msgs.
+func (msgs Messages) FilesEmptyTitle() string {
+	return Catalog.Format(msgs.locale, "filesEmptyTitle", nil)
+}
+
+// FilesEmptyDetail says "Choose a file in the file tree to read it here."
+// in the language the app shows.
+func FilesEmptyDetail() string { return In(i18n.Locale()).FilesEmptyDetail() }
+
+// FilesEmptyDetail says "Choose a file in the file tree to read it here."
+// in the language of msgs.
+func (msgs Messages) FilesEmptyDetail() string {
+	return Catalog.Format(msgs.locale, "filesEmptyDetail", nil)
+}
+
+// FileViewToggle says "View"
+// in the language the app shows.
+func FileViewToggle() string { return In(i18n.Locale()).FileViewToggle() }
+
+// FileViewToggle says "View"
+// in the language of msgs.
+func (msgs Messages) FileViewToggle() string {
+	return Catalog.Format(msgs.locale, "fileViewToggle", nil)
+}
+
+// FileViewPreview says "Preview"
+// in the language the app shows.
+func FileViewPreview() string { return In(i18n.Locale()).FileViewPreview() }
+
+// FileViewPreview says "Preview"
+// in the language of msgs.
+func (msgs Messages) FileViewPreview() string {
+	return Catalog.Format(msgs.locale, "fileViewPreview", nil)
+}
+
+// FileViewSource says "Source"
+// in the language the app shows.
+func FileViewSource() string { return In(i18n.Locale()).FileViewSource() }
+
+// FileViewSource says "Source"
+// in the language of msgs.
+func (msgs Messages) FileViewSource() string {
+	return Catalog.Format(msgs.locale, "fileViewSource", nil)
+}
+
+// NoteFileMissing says "The file is not in the work tree."
+// in the language the app shows.
+func NoteFileMissing() string { return In(i18n.Locale()).NoteFileMissing() }
+
+// NoteFileMissing says "The file is not in the work tree."
+// in the language of msgs.
+func (msgs Messages) NoteFileMissing() string {
+	return Catalog.Format(msgs.locale, "noteFileMissing", nil)
+}
+
+// NoteFileBinary says "This binary file has no source to show."
+// in the language the app shows.
+func NoteFileBinary() string { return In(i18n.Locale()).NoteFileBinary() }
+
+// NoteFileBinary says "This binary file has no source to show."
+// in the language of msgs.
+func (msgs Messages) NoteFileBinary() string {
+	return Catalog.Format(msgs.locale, "noteFileBinary", nil)
+}
+
+// NoteNoPreview says "This picture could not be shown."
+// in the language the app shows.
+func NoteNoPreview() string { return In(i18n.Locale()).NoteNoPreview() }
+
+// NoteNoPreview says "This picture could not be shown."
+// in the language of msgs.
+func (msgs Messages) NoteNoPreview() string {
+	return Catalog.Format(msgs.locale, "noteNoPreview", nil)
+}
+
+// NotePreviewUnavailable says "The preview of HTML and SVG needs the system web view, which is not available here."
+// in the language the app shows.
+func NotePreviewUnavailable() string { return In(i18n.Locale()).NotePreviewUnavailable() }
+
+// NotePreviewUnavailable says "The preview of HTML and SVG needs the system web view, which is not available here."
+// in the language of msgs.
+func (msgs Messages) NotePreviewUnavailable() string {
+	return Catalog.Format(msgs.locale, "notePreviewUnavailable", nil)
+}
+
+// OpenInBrowser says "Open in Browser"
+// in the language the app shows.
+func OpenInBrowser() string { return In(i18n.Locale()).OpenInBrowser() }
+
+// OpenInBrowser says "Open in Browser"
+// in the language of msgs.
+func (msgs Messages) OpenInBrowser() string {
+	return Catalog.Format(msgs.locale, "openInBrowser", nil)
 }
 
 // NoGroups says "No groups"

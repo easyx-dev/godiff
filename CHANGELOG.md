@@ -19,6 +19,19 @@ All notable changes to Godiff are documented here, following
 - The interface's font and type size are settings of their own
   (`uiFontFamily` and `uiFontSize`), and everything the app draws but the
   code follows them.
+- The **Files** tab (<kbd>⌘3</kbd>): the work tree's file tree, ignored files
+  included and shown dimmed, the changed files marked as in the review,
+  directories read as they open, and a viewer for any file. Markdown is rendered, HTML and SVG
+  preview in the system's web view with their own CSS and pictures, pictures
+  show as pictures, and every other file opens as its source in a read-only
+  code editor with line numbers, wrapping, find and the app's syntax colors.
+  Markdown, HTML and SVG read either way, the preview or the source. The
+  Files tab of old is the **Changes** tab (<kbd>⌘1</kbd>). The filter
+  (<kbd>⌘P</kbd>) searches the files git knows, so an ignored file is
+  reached by browsing to it, and shows the first 2000 matches of its count.
+  A directory is read in the background as it opens, and the file the
+  viewer shows is read again as the work tree changes, keeping its place
+  while it does not change.
 
 ### Changed
 

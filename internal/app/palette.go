@@ -38,12 +38,19 @@ func (w *window) commands() []command {
 	}
 	return []command{
 		{title: locales.CmdFocusFilter(), keys: "⌘P", run: w.focusFilter},
-		{title: locales.EditFindInDiffs(), keys: "⌘F", run: func() { w.finding = true }},
+		{title: locales.EditFindInDiffs(), keys: "⌘F", run: func() {
+			if w.tab == 2 {
+				w.fileFind()
+				return
+			}
+			w.finding = true
+		}},
 		{title: locales.CmdOpenCommit(), hint: locales.CmdOpenCommitHint(), run: func() { w.openDialog(dialogCommit) }},
 		{title: locales.CmdOpenBranch(), hint: locales.CmdOpenBranchHint(), run: func() { w.openDialog(dialogBranch) }},
 		{title: locales.CmdOpenFolder(), keys: "⌘O", run: openFolder},
-		{title: locales.CmdShowFiles(), run: func() { w.tab, w.sidebarShown = 0, true }},
+		{title: locales.CmdShowChanges(), run: func() { w.tab, w.sidebarShown = 0, true }},
 		{title: locales.CmdShowHistory(), run: func() { w.tab, w.sidebarShown = 1, true }},
+		{title: locales.CmdShowFiles(), run: func() { w.tab, w.sidebarShown = 2, true }},
 		{title: locales.CmdGroupByKind(), run: func() { w.setGrouping(groupKind) }},
 		{title: locales.CmdUngroup(), run: func() { w.setGrouping(groupNone) }},
 		{title: locales.CmdWorkingTree(), run: func() { w.setSource(w.launchWorkTree()) }},
@@ -111,11 +118,21 @@ func openConfig() {
 
 func (w *window) focusFilter() {
 	w.sidebarShown = true
+	if w.tab == 2 {
+		w.browse.filterFocus = true
+		return
+	}
 	w.tab = 0
 	w.filterFocus = true
 }
 
 func (w *window) openCurrent() {
+	if w.tab == 2 {
+		if w.browse.filePath != "" {
+			w.openInEditor(w.browse.filePath, 0)
+		}
+		return
+	}
 	if w.current >= 0 && w.current < len(w.files) {
 		f := w.files[w.current]
 		w.openInEditor(f.Path, firstLine(f))
@@ -330,7 +347,7 @@ func (w *window) shortcutsHelp(c *ui.Context) {
 		title string
 		keys  [][2]string
 	}{
-		{locales.ShortcutsNavigation(), [][2]string{{locales.KeyCommandBar(), "⌘K"}, {locales.FilterFiles(), "⌘P"}, {locales.KeyNextHunk(), "J"}, {locales.KeyPreviousHunk(), "K"},
+		{locales.ShortcutsNavigation(), [][2]string{{locales.KeyCommandBar(), "⌘K"}, {locales.FilterFiles(), "⌘P"}, {locales.KeyShowFiles(), "⌘3"}, {locales.KeyNextHunk(), "J"}, {locales.KeyPreviousHunk(), "K"},
 			{locales.KeyToggleSidebar(), "⌘⇧B"}, {locales.KeyToggleWordWrap(), "⌥Z"}, {locales.OpenInEditorTip(), "⌘⇧O"}, {locales.KeyRefreshChanges(), "⌘R"}}},
 		{locales.ShortcutsSearch(), [][2]string{{locales.FindInDiffs(), "⌘F"}, {locales.KeyNextMatch(), "↩"}, {locales.KeyPreviousMatch(), "⇧↩"}, {locales.KeyCloseSearch(), "Esc"}}},
 		{locales.ShortcutsCode(), [][2]string{{locales.KeyBiggerText(), "⌘+"}, {locales.KeySmallerText(), "⌘-"}, {locales.KeyActualSize(), "⌘0"}}},

@@ -2,9 +2,10 @@
 
 A native, minimal, local diff viewer for reviewing Git changes and committing
 them: a reimplementation of [codiff](https://github.com/nkzw-tech/codiff) in Go
-with [MyGo](https://mygo.egoist.dev/)'s native UI. No webview, no JavaScript:
-the window is drawn by MyGo on the GPU, with the system's fonts, accent color,
-dark mode, menus and vibrancy.
+with [MyGo](https://mygo.egoist.dev/)'s native UI. No JavaScript: the window is
+drawn by MyGo on the GPU, with the system's fonts, accent color, dark mode,
+menus and vibrancy. HTML and SVG previews use the system's web view, as a
+browser renders them.
 
 <img width="1222" height="844" alt="截屏 2026-10-05 at 00 12 00 (2)" src="https://github.com/user-attachments/assets/a665076b-af70-4c70-b487-fe93b70cfa71" />
 
@@ -24,6 +25,16 @@ dark mode, menus and vibrancy.
   sidebar's Commit button. Other staged work stays staged.
 - **History**: browse commits and review any of them, or compare the work
   tree with a branch.
+- **Browse the whole repository** (<kbd>⌘3</kbd>): a file tree of the work
+  tree, ignored files included and shown dimmed, changed files marked as in
+  the review, and a viewer for any file. Markdown is rendered in the app's
+  colors, HTML and SVG in the system's web view with their own CSS and
+  pictures, pictures as pictures, and every other file as its source in a
+  read-only code editor with line numbers, wrapping and find. Markdown,
+  HTML and SVG read either way, the preview or the source, and the viewer
+  follows the code font, size, line height, wrapping and whitespace of the
+  settings. A directory is read as it opens, so a large one costs nothing
+  until then.
 - **Find in diffs** (<kbd>⌘F</kbd>), its field in the toolbar beside the
   refresh button, a **file filter** (<kbd>⌘P</kbd>) and a **command bar**
   (<kbd>⌘K</kbd>).
@@ -76,7 +87,7 @@ last, and **File → Open Recent** lists the ten opened lately.
 | <kbd>J</kbd> / <kbd>K</kbd> | Next / previous hunk |
 | <kbd>⌘↩</kbd> | Commit, in the commit view |
 | <kbd>⌘⇧B</kbd> | Toggle the sidebar |
-| <kbd>⌘1</kbd> / <kbd>⌘2</kbd> | Files / History |
+| <kbd>⌘1</kbd> / <kbd>⌘2</kbd> / <kbd>⌘3</kbd> | Changes / History / Files |
 | <kbd>⌥Z</kbd> | Toggle word wrap |
 | <kbd>⌘⇧O</kbd> | Open the file in your editor |
 | <kbd>⌘R</kbd> | Refresh the changes |
@@ -154,13 +165,15 @@ The code is in a few parts:
 - `internal/app`: the app and its views: the window and its session
   (`window.go`), the layout (`view.go`, `sidebar.go`, `diffview.go`,
   `commit.go`, `palette.go`), the rows of the diff surface (`rows.go`),
-  find, groups, menus and the theme.
+  the Files tab and its viewer (`files.go`, `fileview.go`), find, groups,
+  menus and the theme.
 - `internal/config`: the settings of `~/.godiff/godiff.jsonc` and the state
   remembered between runs (viewed files, layout, recent repositories).
 - `internal/cli`: the `godiff` command the app installs, and the `--cwd`
   option it reads. `internal/editor`: opening a file in the user's editor.
 - `internal/git`: the repository through the `git` command: changes,
-  history, commits, generated files, file contents (`git cat-file --batch`).
+  history, commits, generated files, file contents (`git cat-file --batch`),
+  and the work tree's files and their reading (`files.go`).
 - `internal/diff`: parsing patches, and word-level differences.
 - `internal/highlight`: syntax highlighting with Chroma.
 - `locales`: the app's messages, in English and Chinese, and the accessors
@@ -171,6 +184,6 @@ The code is in a few parts:
 
 ## Not (yet) carried over from codiff
 
-Markdown previews, editing files in place, definition lookup, `a..b` ranges,
+Editing files in place, definition lookup, `a..b` ranges,
 and separate cards for the staged and unstaged parts of a file (Godiff shows
 a file's changes against `HEAD` as one).
