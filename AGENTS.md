@@ -21,7 +21,8 @@ Godiff 是一个原生、极简、纯本地的 Git 差异查看器：审阅工�
 cmd/godiff            入口，仅一行，调用 internal/app.Main
 internal/app          应用与视图：窗口与会话、布局、diff 的行、Files 标签页与
                       查看器、查找、分组、菜单、主题、设置窗口
-internal/cli          安装到 PATH 的 godiff 命令，以及 --cwd 选项的解析
+internal/cli          安装到 PATH 的 godiff 命令（开发构建装的是 godiff-dev），
+                      以及 --cwd 选项的解析
 internal/config       ~/.godiff/godiff.jsonc 的设置与跨次运行记住的状态
 internal/editor       在用户的编辑器里打开文件
 internal/git          通过 git 命令访问仓库：改动、历史、提交、文件内容、工作树
@@ -33,8 +34,9 @@ locales               中英文文案与生成的类型化访问器
 tools                 genicon / genassets / genfileicons 代码生成器
 resources             icon.svg（图标的源）
 icon                  macOS 的 .icns、Assets.car 与资源目录（生成物，已提交）
-.github/workflows     CI
+.github/workflows     CI 与发布（见「发布」一节）
 .agents/skills        MyGo 维护规范（见「MyGo」一节）
+.agents/commands      发版命令（见「发布」一节）
 ```
 
 ## 常用命令
@@ -91,6 +93,21 @@ MyGo 是本项目唯一的 UI 依赖，`internal/app`、`internal/cli` 等大量
 与身份的绑定、输入与动作、后台任务与重绘、验证方式），并用
 `go list -m -f '{{.Dir}}' github.com/egoist/mygo` 找到固定版本的源码，以源码
 为准确认 API 是否存在。
+
+## 发布
+
+- tag 是唯一的发布入口：推一个 `v<版本>` 的 tag，`.github/workflows/release.yml`
+  会先跑格式、构建、vet、i18n 检查与测试，再在 macOS 上产出一个通用磁盘映像，
+  在 Windows 与 Linux 上产出 amd64 与 arm64 的安装包，最后把
+  `CHANGELOG.md` 里该版本的段落作为正文发布 Release。
+- tag 必须与 `mygo.json` 的 `version` 一致（工作流会校验），版本号的另一处在
+  `internal/app/appicon.go` 的兜底值。
+- 完整流程用 `/deploy`（`.agents/commands/deploy.md`）：检查、提版本号、整理
+  更新日志、提交、打 tag、推送。
+- 只想演练构建、不发布时，在 Actions 里手动运行 Release 工作流
+  （`workflow_dispatch`）：它只构建并上传产物，不创建 Release。
+- macOS 包目前是 ad-hoc 签名，首次打开要用户自己放行；拿到 Developer ID 后
+  在 `mygo.json` 的 `macos.signingIdentity` 与 `macos.notarize` 里接上。
 
 ## 提交
 

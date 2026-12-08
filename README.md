@@ -59,6 +59,22 @@
 - **拖选代码**后 <kbd>⌘C</kbd> 即可复制，行号不会被复制进去。
 - **中英文双语**：视图、命令栏、对话框、菜单与快捷键全部支持，默认中文。
 
+## 安装
+
+从 [Releases](https://github.com/easyx-dev/godiff/releases) 下载，安装包在打
+tag 时由 [CI](.github/workflows/release.yml) 在三个平台上构建：
+
+- **macOS**：`Godiff <版本>.dmg`，一个通用包，Apple Silicon 与 Intel 都能用。
+  它目前没有签名，首次打开会被 Gatekeeper 拦下，在「系统设置 → 隐私与安全性」
+  里点「仍要打开」即可。
+- **Windows**：`Godiff Setup <版本> <arch>.exe`，按 CPU 选 `amd64` 或 `arm64`，
+  装到用户目录，能在应用内更新。
+- **Linux**：`godiff_<版本>_<arch>.deb`，或者
+  `godiff-<版本>-linux-<arch>.tar.gz`（解开后跑里面的 `install.sh` 装到
+  `~/.local`）。
+
+从源码跑见下面的「用法」。
+
 ## 用法
 
 ```sh
@@ -148,6 +164,9 @@ go run ./tools/genfileicons <@pierre/trees 包>  # 更新文件图标
 `icon/Assets.car`；两者的产物都已提交，所以 `go build` 以及没有 Xcode 的构建都
 不需要它们。`mygo.json` 把这张 PNG 指定为应用的 `icon`，把资源目录指定为
 `macos.icon`。
+
+开发构建（`go run` 与 `mygo dev`）安装的命令行工具叫 `godiff-dev`，与已安装的
+`godiff` 并存，打开的是那个构建本身，不会顶替正式版装的 `godiff`。
 
 `GODIFF_SNAPSHOTS=<dir> go test ./internal/app` 会保存测试驱动过的视图 PNG；
 `GODIFF_CAPTURE=<file.png>` 让应用在加载完成后截一张自己窗口的图再退出。

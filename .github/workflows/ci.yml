@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Tag pushes build the release instead, and run these checks themselves.
   push:
+    branches: ["**"]
   pull_request:
 
 jobs:

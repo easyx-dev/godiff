@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.2.0]
+
 ### 新增
 
 - 自动重新载入：监听工作树，写入稳定后重新载入审阅，并保持正在阅读的文件与行
@@ -34,6 +36,8 @@
 - 代码按 `cmd/godiff` 与 `internal/…` 划分：应用与其视图在 `internal/app`，
   设置与记忆的状态在 `internal/config`，安装的命令在 `internal/cli`，编辑器
   启动在 `internal/editor`，仓库、补丁、高亮、文件图标与进程等包不变。
+- 发布开始提供安装包：打 tag 时在 macOS、Windows 与 Linux 上构建 x86-64 与
+  ARM64 的安装包并发布 Release。
 
 ## [0.1.0]
 
@@ -44,5 +48,6 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.1.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/easyx-dev/godiff/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/easyx-dev/godiff/releases/tag/v0.1.0

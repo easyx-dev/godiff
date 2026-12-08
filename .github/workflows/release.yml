@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  # A tag is the only way to publish: it builds every platform and creates
+  # the release of that tag. Run the workflow by hand to build without
+  # publishing, as a rehearsal.
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    # The same platform as the CI workflow, since MyGo's native layer is
+    # verified on it.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "mygo.json is version $version, but the tag is $GITHUB_REF_NAME: bump the version before tagging." >&2
+            exit 1
+          fi
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Vet the UI
+        run: go tool mygo vet .
+      - name: Check the catalogs
+        run: go tool mygo i18n check
+      - name: Test
+        run: CGO_ENABLED=0 go test ./...
+
+  build:
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One universal disk image serves Apple Silicon and Intel Macs.
+          - os: macos-latest
+            platform: darwin/universal
+            dir: darwin-universal
+            files: build/darwin-universal/*.dmg
+          - os: ubuntu-latest
+            platform: linux/amd64
+            dir: linux-amd64
+            # The install script is the same for every Linux target.
+            files: |
+              build/linux-amd64/*.deb
+              build/linux-amd64/*.tar.gz
+              build/linux-amd64/install.sh
+          - os: ubuntu-latest
+            platform: linux/arm64
+            dir: linux-arm64
+            files: |
+              build/linux-arm64/*.deb
+              build/linux-arm64/*.tar.gz
+          # NSIS, which makes the installer, is downloaded on Windows, so the
+          # Windows builds run there rather than cross-compile.
+          - os: windows-latest
+            platform: windows/amd64
+            dir: windows-amd64
+            files: build/windows-amd64/*Setup*.exe
+          - os: windows-latest
+            platform: windows/arm64
+            dir: windows-arm64
+            files: build/windows-arm64/*Setup*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        run: go tool mygo build -platform ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.dir }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    # A rehearsal run builds without publishing.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Write the release notes
+        run: |
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json)
+          awk -v v="$version" '
+            substr($0, 1, length("## [" v "]")) == "## [" v "]" { inside = 1; next }
+            inside && (/^\[/ || substr($0, 1, 4) == "## [") { exit }
+            inside { print }
+          ' CHANGELOG.md > notes.md
+          # A heading with nothing under it would publish an empty body.
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no notes for $version: write the release notes before tagging." >&2
+            exit 1
+          fi
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          # A re-run finds the draft of the earlier attempt.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft \
+              --title "$tag" --notes-file notes.md
+          fi
+          # Upload everything before publishing, so the release is never
+          # visible half-full.
+          gh release upload "$tag" --clobber dist/*
+          gh release edit "$tag" --draft=false --notes-file notes.md

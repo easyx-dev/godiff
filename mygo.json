@@ -1,7 +1,7 @@
 {
   "name": "Godiff",
   "identifier": "dev.easyx-dev.godiff",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "copyright": "© 2026 easyx-dev",
   "icon": "internal/app/icon.png",
   "i18n": {
