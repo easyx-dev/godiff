@@ -7,8 +7,8 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/egoist/godiff/internal/fileicon"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/fileicon"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	uieditor "github.com/egoist/mygo/ui/editor"

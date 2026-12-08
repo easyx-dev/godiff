@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/godiff/internal/config"
+import "github.com/easyx-dev/godiff/internal/config"
 
 // Settings are the user's preferences, as internal/config defines them.
 type Settings = config.Settings

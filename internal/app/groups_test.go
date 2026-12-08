@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/git"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/git"
 )
 
 func TestKindOf(t *testing.T) {

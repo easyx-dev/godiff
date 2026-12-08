@@ -47,7 +47,7 @@ func appBundle() string {
 }
 
 // script is the godiff command: it opens the app on the repository it
-// runs in, as codiff's terminal helper does.
+// runs in.
 func script() string {
 	if bundle := appBundle(); bundle != "" && runtime.GOOS == "darwin" {
 		return fmt.Sprintf("#!/bin/sh\n# Reviews the changes of the Git repository here with Godiff.\nexec open -n -a %q --args --cwd \"$PWD\" \"$@\"\n", bundle)

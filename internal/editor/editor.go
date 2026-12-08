@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/godiff/internal/proc"
+	"github.com/easyx-dev/godiff/internal/proc"
 	"github.com/egoist/mygo"
 )
 

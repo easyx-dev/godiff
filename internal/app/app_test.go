@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/godiff/internal/config"
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/git"
+	"github.com/easyx-dev/godiff/internal/config"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/git"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 )

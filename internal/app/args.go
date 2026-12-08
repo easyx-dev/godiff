@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/egoist/godiff/internal/git"
+	"github.com/easyx-dev/godiff/internal/git"
 )
 
 const usage = `Usage: godiff [<commit> | <branch>] [<path>]

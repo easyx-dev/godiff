@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 

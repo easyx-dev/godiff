@@ -1,4 +1,4 @@
-module github.com/egoist/godiff
+module github.com/easyx-dev/godiff
 
 go 1.27.1
 

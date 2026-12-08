@@ -1484,11 +1484,11 @@ func (msgs Messages) AboutBlurb() string {
 	return Catalog.Format(msgs.locale, "aboutBlurb", nil)
 }
 
-// AboutCopyright says "© 2026 EGOIST"
+// AboutCopyright says "© 2026 easyx-dev"
 // in the language the app shows.
 func AboutCopyright() string { return In(i18n.Locale()).AboutCopyright() }
 
-// AboutCopyright says "© 2026 EGOIST"
+// AboutCopyright says "© 2026 easyx-dev"
 // in the language of msgs.
 func (msgs Messages) AboutCopyright() string {
 	return Catalog.Format(msgs.locale, "aboutCopyright", nil)

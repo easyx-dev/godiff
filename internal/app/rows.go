@@ -1,10 +1,10 @@
 package app
 
 import (
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/fileicon"
-	"github.com/egoist/godiff/internal/highlight"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/fileicon"
+	"github.com/easyx-dev/godiff/internal/highlight"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,8 +58,8 @@ func (f *fileState) Dir() string {
 	return f.File.Dir()
 }
 
-// fileIcon draws the icon of a file's kind in its color, as codiff's
-// file tree does; a folder for an untracked directory.
+// fileIcon draws the icon of a file's kind in its color; a folder for an
+// untracked directory.
 func fileIcon(c *ui.Context, f *fileState, size float32) ui.Element {
 	t := c.Theme()
 	if f.Directory || f.Submodule {

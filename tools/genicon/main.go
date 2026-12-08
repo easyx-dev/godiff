@@ -15,7 +15,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/egoist/godiff/tools/internal/project"
+	"github.com/easyx-dev/godiff/tools/internal/project"
 	"github.com/egoist/mygo/ui"
 )
 

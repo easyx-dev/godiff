@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/git"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/git"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 

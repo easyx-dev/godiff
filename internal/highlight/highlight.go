@@ -1,5 +1,5 @@
 // Package highlight colors source code by its tokens, with Chroma's lexers
-// and the palettes of codiff's Licht and Dunkel themes.
+// and the palettes of the light and dark themes.
 package highlight
 
 import (

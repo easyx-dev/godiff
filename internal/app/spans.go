@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/highlight"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/highlight"
 	"github.com/egoist/mygo/ui"
 )
 

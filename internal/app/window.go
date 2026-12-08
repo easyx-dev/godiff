@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/egoist/godiff/internal/diff"
-	"github.com/egoist/godiff/internal/editor"
-	"github.com/egoist/godiff/internal/git"
-	"github.com/egoist/godiff/internal/highlight"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/easyx-dev/godiff/internal/editor"
+	"github.com/easyx-dev/godiff/internal/git"
+	"github.com/easyx-dev/godiff/internal/highlight"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -1091,8 +1091,8 @@ var (
 	settleStep   = 200 * time.Millisecond
 )
 
-// watch notices changes of the work tree, polling as codiff does: often
-// while the window has the focus, rarely while it is in the background.
+// watch notices changes of the work tree, polling often while the window
+// has the focus and rarely while it is in the background.
 func (w *window) watch(stop chan struct{}) {
 	if w.win == nil {
 		return

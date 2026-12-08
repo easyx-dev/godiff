@@ -1,5 +1,5 @@
 // Package app is Godiff: a native, minimal, local diff viewer for reviewing
-// Git changes and committing them, after codiff, drawn by MyGo.
+// Git changes and committing them, drawn by MyGo.
 //
 //	godiff                 the uncommitted changes of the repository here
 //	godiff <path>          those of another repository
@@ -10,6 +10,6 @@
 // internal/git, the patches in internal/diff, and the highlighting in
 // internal/highlight.
 //
-//go:generate go run github.com/egoist/godiff/tools/genicon
-//go:generate go run github.com/egoist/godiff/tools/genassets
+//go:generate go run github.com/easyx-dev/godiff/tools/genicon
+//go:generate go run github.com/easyx-dev/godiff/tools/genassets
 package app

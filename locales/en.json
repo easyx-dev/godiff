@@ -156,7 +156,7 @@
   "aboutTitle": "About Godiff",
   "aboutVersion": "Version {version}",
   "aboutBlurb": "A native diff viewer for reviewing Git changes.",
-  "aboutCopyright": "© 2026 EGOIST",
+  "aboutCopyright": "© 2026 easyx-dev",
   "aboutClose": "Close",
 
   "loading": "Loading",

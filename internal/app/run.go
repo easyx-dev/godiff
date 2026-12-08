@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/egoist/godiff/internal/cli"
+	"github.com/easyx-dev/godiff/internal/cli"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

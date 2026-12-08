@@ -3,9 +3,9 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/godiff/internal/config"
-	"github.com/egoist/godiff/internal/editor"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/config"
+	"github.com/easyx-dev/godiff/internal/editor"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

@@ -1,6 +1,5 @@
-// Package config holds Godiff's settings, in ~/.godiff/godiff.jsonc as
-// codiff keeps its own in ~/.codiff/codiff.jsonc, and the state it
-// remembers between runs.
+// Package config holds Godiff's settings, in ~/.godiff/godiff.jsonc, and
+// the state it remembers between runs.
 package config
 
 import (

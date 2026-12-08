@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/locales"
 )
 
 // TestFilterCap: a query matches most of a repository, and the tree keeps

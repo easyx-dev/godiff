@@ -1,6 +1,6 @@
 // Package fileicon gives files the icons of their kinds, as the file tree of
-// codiff, @pierre/trees, draws them: a Go file the gopher's, a TypeScript
-// file TypeScript's, each in a color of its own.
+// @pierre/trees draws them: a Go file the gopher's, a TypeScript file
+// TypeScript's, each in a color of its own.
 package fileicon
 
 import (

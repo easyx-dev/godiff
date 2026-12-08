@@ -3,8 +3,8 @@ package app
 import (
 	"runtime"
 
-	"github.com/egoist/godiff/internal/cli"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/cli"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
 )
 

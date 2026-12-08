@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/godiff/internal/git"
-	"github.com/egoist/godiff/locales"
+	"github.com/easyx-dev/godiff/internal/git"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
 

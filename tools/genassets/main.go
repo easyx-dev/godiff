@@ -23,7 +23,7 @@ import (
 
 	"golang.org/x/image/draw"
 
-	"github.com/egoist/godiff/tools/internal/project"
+	"github.com/easyx-dev/godiff/tools/internal/project"
 )
 
 // iconSizes are the macOS app icon's, by the name actool reads and the

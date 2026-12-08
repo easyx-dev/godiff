@@ -3,12 +3,11 @@ package app
 import (
 	"runtime"
 
-	"github.com/egoist/godiff/internal/highlight"
+	"github.com/easyx-dev/godiff/internal/highlight"
 	"github.com/egoist/mygo/ui"
 )
 
-// palette is the colors of the review, in the light or the dark: those
-// of codiff and of the diff renderer it uses.
+// palette is the colors of the review, in the light or the dark.
 type palette struct {
 	appBg      ui.Color // behind the cards
 	code       ui.Color // the code's own color
@@ -128,7 +127,7 @@ var (
 )
 
 func init() {
-	// Licht and Dunkel, codiff's themes.
+	// The colors the light theme colors code with, and the dark's.
 	light := map[highlight.Class]string{
 		highlight.Comment: "#919191", highlight.Preproc: "#adadad", highlight.Keyword: "#352de3",
 		highlight.Type: "#c56e0e", highlight.LangConst: "#626fc9", highlight.Function: "#284181",
