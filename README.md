@@ -1,189 +1,197 @@
 # Godiff
 
-A native, minimal, local diff viewer for reviewing Git changes and committing
-them: a reimplementation of [codiff](https://github.com/nkzw-tech/codiff) in Go
-with [MyGo](https://mygo.egoist.dev/)'s native UI. No JavaScript: the window is
-drawn by MyGo on the GPU, with the system's fonts, accent color, dark mode,
-menus and vibrancy. HTML and SVG previews use the system's web view, as a
-browser renders them.
+一个原生、极简、纯本地的 Git 差异查看器，用来审阅改动并把它们提交上去。
 
-<img width="1222" height="844" alt="截屏 2026-10-05 at 00 12 00 (2)" src="https://github.com/user-attachments/assets/a665076b-af70-4c70-b487-fe93b70cfa71" />
+整个窗口由 [MyGo](https://mygo.egoist.dev/) 在 GPU 上绘制，没有一行 JavaScript：
+字体、强调色、深色模式、菜单与毛玻璃效果都跟随系统。HTML 与 SVG 预览交给系统
+的 web view，和浏览器渲染出来的效果一致。
 
+<img width="1222" height="844" alt="Godiff 审阅改动的界面" src="https://github.com/user-attachments/assets/a665076b-af70-4c70-b487-fe93b70cfa71" />
 
-## Features
+## 功能
 
-- **Review local changes**: staged, unstaged and untracked files against
-  `HEAD`, in one scrolling surface of file cards with sticky headers.
-- **Split and unified diffs** with syntax highlighting (codiff's Licht and
-  Dunkel palettes), word-level change highlighting, and unchanged lines that
-  expand 100 at a time or all at once. New and deleted files show in one
-  column.
-- **Viewed files**: marking a file viewed collapses it, and it opens again
-  once it changes. Generated files (lockfiles, `*.min.js`,
-  `linguist-generated`, …) and dependency folders start collapsed.
-- **Commit** the files you choose, with a subject and a summary, from the
-  sidebar's Commit button. Other staged work stays staged.
-- **History**: browse commits and review any of them, or compare the work
-  tree with a branch.
-- **Browse the whole repository** (<kbd>⌘3</kbd>): a file tree of the work
-  tree, ignored files included and shown dimmed, changed files marked as in
-  the review, and a viewer for any file. Markdown is rendered in the app's
-  colors, HTML and SVG in the system's web view with their own CSS and
-  pictures, pictures as pictures, and every other file as its source in a
-  read-only code editor with line numbers, wrapping and find. Markdown,
-  HTML and SVG read either way, the preview or the source, and the viewer
-  follows the code font, size, line height, wrapping and whitespace of the
-  settings. A directory is read as it opens, so a large one costs nothing
-  until then.
-- **Find in diffs** (<kbd>⌘F</kbd>), its field in the toolbar beside the
-  refresh button, a **file filter** (<kbd>⌘P</kbd>) and a **command bar**
-  (<kbd>⌘K</kbd>).
-- **Submodules**: a submodule whose commit or own work tree changed shows
-  its row in the file tree, tagged **Submodule**, with the changed files
-  inside it nested under it, read from the submodule's repository, and
-  commits as its gitlink.
-- Image previews of changed pictures, a file tree with change counts and
-  status letters, and an automatic reload: the work tree is watched, and
-  a change reloads the review once it settles, leaving the file and line
-  being read in view.
-- Sidebar navigation selects files, directories and commits on pointer
-  press, showing the new selection as the sidebar takes focus.
-  Directory disclosure and button actions activate on release.
-- **File icons** of each kind of file, in its color, as codiff's file tree
-  draws them: the icons of [@pierre/trees](https://www.npmjs.com/package/@pierre/trees).
-- **Settings** (<kbd>⌘,</kbd>): the theme (system, light or dark), the
-  interface's font and type size, the code font, its size and line height,
-  the diff layout, word wrap, whitespace and the language, applied as they
-  change and kept in `godiff.jsonc`.
-- **Select code**: drag across the diff to select the lines, and
-  <kbd>⌘C</kbd> to copy the code. Line numbers are left out.
-- **Chinese and English**: the whole app — its views, command bar, dialogs,
-  menus and shortcuts — in either language, Chinese by default.
+### 审阅本地改动
 
-## Usage
+- 对照 `HEAD` 审阅已暂存、未暂存与未跟踪的文件，全部收在同一个可滚动的
+  文件卡片流里，卡片头部在滚动时吸顶。
+- **分栏与统一**两种 diff 布局，带语法高亮、词级改动高亮；未改动的行可以一次
+  展开 100 行或全部展开。新增与删除的文件只占一列。
+- **已读标记**：标记为已读的文件会折叠，一旦它再次改动就自动展开。生成的文件
+  （lockfile、`*.min.js`、`linguist-generated` 等）与依赖目录默认折叠。
+
+### 提交与历史
+
+- 在侧栏的 **Commit** 按钮里，为选中的文件填写标题与说明并提交，其余已暂存的
+  内容保持暂存状态。
+- **History** 标签页浏览提交记录、审阅任意一次提交，或者把工作树与某个分支
+  分叉点做比较。
+
+### 浏览整个仓库
+
+- **Files** 标签页（<kbd>⌘3</kbd>）：工作树的文件树，被忽略的文件也列出并置灰，
+  改动的文件按审阅时的样子标记；任意文件都能打开查看。
+- Markdown 用应用自身的配色渲染，HTML 与 SVG 在系统 web view 里连同自带 CSS
+  和图片一起预览，图片按图片显示，其余文件以只读代码编辑器打开，带行号、自动
+  换行与查找。Markdown、HTML 与 SVG 都可以在预览与源码之间切换。
+- 查看器跟随设置里的代码字体、字号、行高、换行与空白显示。目录在展开时才读取，
+  所以再大的目录在展开前都没有代价。
+
+### 查找与导航
+
+- **在 diff 中查找**（<kbd>⌘F</kbd>），输入框就在工具栏刷新按钮旁边；另有
+  **文件过滤**（<kbd>⌘P</kbd>）与**命令栏**（<kbd>⌘K</kbd>）。
+- 侧栏按下鼠标即选中文件、目录与提交，并把新选中项高亮；目录展开与按钮动作在
+  松开鼠标时触发。
+- 改动过的图片直接预览；文件树带改动计数与状态字母；工作树被监听，写入稳定后
+  自动重新载入审阅，并保持你正在读的文件与行不动。
+
+### 子模块
+
+- 提交或自身工作树有改动的子模块，会在文件树里带上 **Submodule** 标签，内部的
+  改动文件嵌套在它下面，从子模块自己的仓库读取，提交时作为 gitlink 提交。
+
+### 外观与语言
+
+- **文件图标**：按文件类型着色，取自 [@pierre/trees](https://www.npmjs.com/package/@pierre/trees)。
+- **设置**（<kbd>⌘,</kbd>）：主题（跟随系统 / 浅色 / 深色）、界面字体与字号、
+  代码字体与字号和行高、diff 布局、自动换行、空白显示与语言，改动即时生效并写入
+  `godiff.jsonc`。
+- **拖选代码**后 <kbd>⌘C</kbd> 即可复制，行号不会被复制进去。
+- **中英文双语**：视图、命令栏、对话框、菜单与快捷键全部支持，默认中文。
+
+## 用法
 
 ```sh
 go run ./cmd/godiff [<commit> | <branch>] [<path>]
 ```
 
-- `godiff` reviews the uncommitted changes of the repository you are in.
-- `godiff HEAD~1` reviews a commit, against its first parent.
-- `godiff main` compares the work tree, committed or not, with where it
-  branched off `main`.
-- `godiff ../other-repo` opens another repository.
+- `godiff`：审阅当前所在仓库里未提交的改动。
+- `godiff HEAD~1`：审阅某次提交（对照它的第一父提交）。
+- `godiff main`：把工作树（无论是否已提交）与从 `main` 分叉出来的位置比较。
+- `godiff ../other-repo`：打开另一个仓库。
 
-Every repository opens in a window of its own. **Godiff → Install Command Line
-Tool…** installs a `godiff` command that opens the app on the repository it
-runs in. Started from Finder or the Dock, the app reopens the repository opened
-last, and **File → Open Recent** lists the ten opened lately.
+每个仓库都在自己的窗口里打开。菜单 **Godiff → Install Command Line Tool…**
+会安装一个 `godiff` 命令，它在哪个仓库里运行就打开哪个仓库。从 Finder 或 Dock
+启动时会重新打开上次的仓库，**File → Open Recent** 列出最近打开的十个。
 
-### Keyboard
+命令行还接受 `--commit <ref>`、`--branch <ref>` 与 `--cwd <dir>`（启动器传给
+应用、`open` 不传递的目录），`-h` / `--help` 显示用法。
 
-| Keys | |
+### 快捷键
+
+| 按键 | |
 |---|---|
-| <kbd>⌘K</kbd> | Command bar |
-| <kbd>⌘P</kbd> | Filter files |
-| <kbd>⌘F</kbd> | Find in diffs |
-| <kbd>J</kbd> / <kbd>K</kbd> | Next / previous hunk |
-| <kbd>⌘↩</kbd> | Commit, in the commit view |
-| <kbd>⌘⇧B</kbd> | Toggle the sidebar |
+| <kbd>⌘K</kbd> | 命令栏 |
+| <kbd>⌘P</kbd> | 过滤文件 |
+| <kbd>⌘F</kbd> | 在 diff 中查找 |
+| <kbd>J</kbd> / <kbd>K</kbd> | 下一个 / 上一个改动块 |
+| <kbd>⌘↩</kbd> | 在提交视图里提交 |
+| <kbd>⌘⇧B</kbd> | 显示 / 隐藏侧栏 |
 | <kbd>⌘1</kbd> / <kbd>⌘2</kbd> / <kbd>⌘3</kbd> | Changes / History / Files |
-| <kbd>⌥Z</kbd> | Toggle word wrap |
-| <kbd>⌘⇧O</kbd> | Open the file in your editor |
-| <kbd>⌘R</kbd> | Refresh the changes |
-| <kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> | Code font size |
-| <kbd>⌘,</kbd> | Settings |
-| <kbd>⇧?</kbd> | All the shortcuts |
+| <kbd>⌥Z</kbd> | 切换自动换行 |
+| <kbd>⌘⇧O</kbd> | 用编辑器打开文件 |
+| <kbd>⌘R</kbd> | 刷新改动 |
+| <kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> | 调整代码字号 |
+| <kbd>⌘,</kbd> | 设置 |
+| <kbd>⇧?</kbd> | 全部快捷键 |
 
-## Configuration
+## 配置
 
-Settings live in `~/.godiff/godiff.jsonc` (**Godiff → Open Config File…**),
-with codiff's names, and apply to open windows as the file changes. The
-**Settings** window (<kbd>⌘,</kbd>) changes them in the app, writing the file:
+设置存放在 `~/.godiff/godiff.jsonc`（菜单 **Godiff → Open Config File…**），
+文件一改动就应用到已打开的窗口。**Settings** 窗口（<kbd>⌘,</kbd>）可以直接改，
+改完写回这个文件：
 
 ```jsonc
 {
   "settings": {
-    "codeFontFamily": "",          // e.g. "JetBrains Mono"; empty is SF Mono
-    "codeFontSize": 13,
-    "codeLineHeight": 0,           // 0 is derived from the font size
-    "diffStyle": "split",          // or "unified"
-    "editorCommand": "",           // e.g. "zed {file}:{line}"
-    "language": "zh",              // or "en", "auto" (the system's)
-    "sidebarPosition": "left",     // or "right"
+    "codeFontFamily": "",          // 例如 "JetBrains Mono"；留空为 SF Mono
+    "codeFontSize": 14,
+    "codeLineHeight": 0,           // 0 表示按字号推导
+    "diffStyle": "split",          // 或 "unified"
+    "editorCommand": "",           // 例如 "zed {file}:{line}"
+    "language": "zh",              // 或 "en"、"auto"（跟随系统）
+    "sidebarPosition": "left",     // 或 "right"
     "showWhitespace": false,
-    "theme": "system",             // or "light", "dark"
-    "uiFontFamily": "",            // e.g. "Helvetica Neue"; empty is the system's
-    "uiFontSize": 0,               // 0 is the system's own (13 on macOS)
+    "theme": "system",             // 或 "light"、"dark"
+    "uiFontFamily": "",            // 例如 "Helvetica Neue"；留空为系统字体
+    "uiFontSize": 0,               // 0 表示系统自身字号（macOS 上是 13）
     "wordWrap": false
   }
 }
 ```
 
-The app's messages live in `locales/en.json` and `locales/zh-Hans.json`, from
-which `go tool mygo generate` writes the typed accessors in
-`locales/catalog_gen.go` (committed, so `go build` and `go test` need no CLI).
-`mygo`'s own controls and menus say the same language.
+应用文案放在 `locales/en.json` 与 `locales/zh-Hans.json`，由
+`go tool mygo generate` 生成 `locales/catalog_gen.go` 里的类型化访问器（生成
+结果会提交，所以 `go build` 与 `go test` 都不需要 CLI）。MyGo 自身的控件与菜单
+会跟随同一语言。
 
-Files open in `$GODIFF_EDITOR` or `editorCommand` (`{file}`, `{line}` and
-`{repo}` are replaced), else VS Code, else the app the system opens them with.
+文件用 `$GODIFF_EDITOR` 或 `editorCommand` 打开（`{file}`、`{line}` 与 `{repo}`
+会被替换），没有配置时用 VS Code，再没有就用系统默认关联的应用。
 
-## Development
+## 开发
 
 ```sh
-go run ./cmd/godiff       # run the app once, without rebuilding as you edit
-go tool mygo dev          # the app, rebuilt as you edit
-go build ./...            # the command and every package
-go test ./...             # including the views, run without a window
-go tool mygo build        # Godiff.app and a disk image in build/
-go generate ./...         # the app icon: resources/icon.svg → internal/app/icon.png,
-                          # and the macOS asset catalog icon/Assets.car
-go tool mygo generate     # the accessors of locales/*.json
-go tool mygo i18n check   # check the catalogs
-go run ./tools/genfileicons <@pierre/trees package>  # update the file icons
+go run ./cmd/godiff       # 跑一次应用，改动后不自动重建
+go tool mygo dev          # 应用边改边重建
+go build ./...            # 命令与每个包
+go test ./...             # 含视图测试，无需开窗口
+go tool mygo build        # 在 build/ 里产出 Godiff.app 与磁盘映像
+go generate ./...         # 应用图标：resources/icon.svg → internal/app/icon.png，
+                          # 以及 macOS 的资源目录图标 icon/Assets.car
+go tool mygo generate     # 由 locales/*.json 生成访问器
+go tool mygo i18n check   # 检查两份文案
+go run ./tools/genfileicons <@pierre/trees 包>  # 更新文件图标
 ```
 
-`go generate` renders `resources/icon.svg` to the embedded `internal/app/icon.png`
-with `tools/genicon`, then builds `icon/Assets.car` from it with Xcode's `actool`
-through `tools/genassets`; both outputs are committed, so `go build` and a build
-without Xcode need neither. `mygo.json` names the PNG as the app's `icon` and the
-catalog as `macos.icon`.
+`go generate` 用 `tools/genicon` 把 `resources/icon.svg` 渲染成内嵌的
+`internal/app/icon.png`，再用 `tools/genassets` 通过 Xcode 的 `actool` 由它构建
+`icon/Assets.car`；两者的产物都已提交，所以 `go build` 以及没有 Xcode 的构建都
+不需要它们。`mygo.json` 把这张 PNG 指定为应用的 `icon`，把资源目录指定为
+`macos.icon`。
 
-`GODIFF_SNAPSHOTS=<dir> go test ./internal/app` saves PNGs of the views the
-tests drive, and
-`GODIFF_CAPTURE=<file.png>` makes the app save a picture of its window once
-loaded, then quit. `GODIFF_DEBUG=1` logs every git command with its duration, the
-frames that take more than 4ms to build, and whenever the main thread keeps
-work waiting over 30ms. `GODIFF_NAME=<name>` runs a build apart from the
-installed app, which would otherwise take its windows, and
-`GODIFF_STARTUP_PROFILE=<file>` writes a CPU profile of the first seconds.
+`GODIFF_SNAPSHOTS=<dir> go test ./internal/app` 会保存测试驱动过的视图 PNG；
+`GODIFF_CAPTURE=<file.png>` 让应用在加载完成后截一张自己窗口的图再退出。
+`GODIFF_DEBUG=1` 会记录每条 git 命令及其耗时、构建超过 4ms 的帧，以及主线程
+让工作等待超过 30ms 的情况。`GODIFF_NAME=<name>` 让某个构建与已安装的应用区分
+开（否则它会抢走窗口），`GODIFF_STARTUP_PROFILE=<file>` 写出启动头几秒的 CPU
+profile。
 
-The code is in a few parts:
+代码分成这几部分：
 
-- `cmd/godiff`: the entry point, a line around `internal/app`. `mygo.json`
-  names it in its `main` field, which `go tool mygo` builds and watches.
-- `internal/app`: the app and its views: the window and its session
-  (`window.go`), the layout (`view.go`, `sidebar.go`, `diffview.go`,
-  `commit.go`, `palette.go`), the rows of the diff surface (`rows.go`),
-  the Files tab and its viewer (`files.go`, `fileview.go`), find, groups,
-  menus and the theme.
-- `internal/config`: the settings of `~/.godiff/godiff.jsonc` and the state
-  remembered between runs (viewed files, layout, recent repositories).
-- `internal/cli`: the `godiff` command the app installs, and the `--cwd`
-  option it reads. `internal/editor`: opening a file in the user's editor.
-- `internal/git`: the repository through the `git` command: changes,
-  history, commits, generated files, file contents (`git cat-file --batch`),
-  and the work tree's files and their reading (`files.go`).
-- `internal/diff`: parsing patches, and word-level differences.
-- `internal/highlight`: syntax highlighting with Chroma.
-- `locales`: the app's messages, in English and Chinese, and the accessors
-  `go tool mygo generate` writes from them. `tools`: `genicon` and
-  `genassets` (the app icon and the macOS catalog), `genfileicons`.
-- `internal/fileicon`: the file icons of @pierre/trees, and `internal/proc`
-  the process details of each platform.
+- `cmd/godiff`：入口，只有一行，调用 `internal/app`。`mygo.json` 的 `main`
+  字段指向它，`go tool mygo` 据此构建与监听。
+- `internal/app`：应用与它的视图：窗口与会话（`window.go`）、布局（`view.go`、
+  `sidebar.go`、`diffview.go`、`commit.go`、`palette.go`）、diff 表面的行
+  （`rows.go`）、Files 标签页与查看器（`files.go`、`fileview.go`）、查找、分组、
+  菜单与主题。
+- `internal/config`：`~/.godiff/godiff.jsonc` 的设置，以及跨次运行记住的状态
+  （已读文件、布局、最近仓库）。
+- `internal/cli`：应用安装的 `godiff` 命令与它读取的 `--cwd` 选项。
+  `internal/editor`：在用户的编辑器里打开文件。
+- `internal/git`：通过 `git` 命令访问仓库：改动、历史、提交、生成文件、文件内容
+  （`git cat-file --batch`），以及工作树的文件与读取（`files.go`）。
+- `internal/diff`：解析补丁与词级差异。
+- `internal/highlight`：用 Chroma 做语法高亮。
+- `locales`：中英文的应用文案，以及 `go tool mygo generate` 由它们写出的访问器。
+  `tools`：`genicon` 与 `genassets`（应用图标与 macOS 资源目录）、
+  `genfileicons`。
+- `internal/fileicon`：@pierre/trees 的文件图标；`internal/proc` 各平台的进程细节。
 
-## Not (yet) carried over from codiff
+## 已知限制
 
-Editing files in place, definition lookup, `a..b` ranges,
-and separate cards for the staged and unstaged parts of a file (Godiff shows
-a file's changes against `HEAD` as one).
+暂不支持在应用内直接编辑文件、跳转到定义、`a..b` 区间比较，也没有把同一个文件
+已暂存与未暂存的部分拆成两张卡片（Godiff 把文件相对 `HEAD` 的改动显示为一张）。
+
+## 致谢
+
+- [MyGo](https://mygo.egoist.dev/)：本项目使用的原生 UI 框架。
+- [@pierre/trees](https://www.npmjs.com/package/@pierre/trees)：文件图标数据
+  来自它的包，版权归 Pierre Computer Company，Apache-2.0 许可，见
+  `internal/fileicon/LICENSE`。
+- [codiff](https://github.com/nkzw-tech/codiff)：Licht 与 Dunkel 两套配色方案
+  出自该项目。
+- [Chroma](https://github.com/alecthomas/chroma)：语法高亮与它的词法分析器。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

@@ -1,71 +1,48 @@
-# Changelog
+# 更新日志
 
-All notable changes to Godiff are documented here, following
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+本项目的所有重要改动都记录在这里，格式遵循
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
+[语义化版本](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased]
+## [未发布]
 
-### Added
+### 新增
 
-- Automatic reload: the work tree is watched, and a change reloads the
-  review once the writes settle, keeping the file and line in view. The
-  toolbar's refresh button and <kbd>⌘R</kbd> refresh by hand.
-- Git submodules: a changed submodule is tagged **Submodule** in its
-  card's header, its row in the file tree and a commit's list of files, and
-  shows its own changed files in the tree, nested under its row, and in the
-  review with their diffs, read from the submodule's repository; it commits
-  as its gitlink.
-- The interface's font and type size are settings of their own
-  (`uiFontFamily` and `uiFontSize`), and everything the app draws but the
-  code follows them.
-- The **Files** tab (<kbd>⌘3</kbd>): the work tree's file tree, ignored files
-  included and shown dimmed, the changed files marked as in the review,
-  directories read as they open, and a viewer for any file. Markdown is rendered, HTML and SVG
-  preview in the system's web view with their own CSS and pictures, pictures
-  show as pictures, and every other file opens as its source in a read-only
-  code editor with line numbers, wrapping, find and the app's syntax colors.
-  Markdown, HTML and SVG read either way, the preview or the source. The
-  Files tab of old is the **Changes** tab (<kbd>⌘1</kbd>). The filter
-  (<kbd>⌘P</kbd>) searches the files git knows, so an ignored file is
-  reached by browsing to it, and shows the first 2000 matches of its count.
-  A directory is read in the background as it opens, and the file the
-  viewer shows is read again as the work tree changes, keeping its place
-  while it does not change.
+- 自动重新载入：监听工作树，写入稳定后重新载入审阅，并保持正在阅读的文件与行
+  不动；工具栏的刷新按钮与 <kbd>⌘R</kbd> 用于手动刷新。
+- Git 子模块：有改动的子模块会在卡片头部、文件树的行以及提交的文件列表里带上
+  **Submodule** 标签，它自己的改动文件在文件树下嵌套显示，在审阅区带 diff 显示，
+  从子模块的仓库读取；提交时作为 gitlink 提交。
+- 界面的字体与字号成为独立设置（`uiFontFamily` 与 `uiFontSize`），应用绘制的
+  一切除代码外都跟随它们。
+- **Files** 标签页（<kbd>⌘3</kbd>）：工作树的文件树，被忽略的文件也列出并置灰，
+  改动的文件按审阅时的样子标记，目录在展开时读取，任意文件都能打开查看。
+  Markdown 会渲染，HTML 与 SVG 在系统 web view 里连同自带 CSS 和图片一起预览，
+  图片按图片显示，其余文件以只读代码编辑器打开，带行号、自动换行、查找与应用
+  自身的语法配色。Markdown、HTML 与 SVG 都可以在预览与源码之间切换。原先的
+  Files 标签页现在是 **Changes** 标签页（<kbd>⌘1</kbd>）。文件过滤
+  （<kbd>⌘P</kbd>）在 git 已知的文件里查找，因此被忽略的文件靠浏览到达，匹配数
+  最多显示 2000。目录在展开时于后台读取，查看器显示的文件随工作树变化重新读取，
+  没变化时保持原有位置。
 
-### Changed
+### 变更
 
-- Find in diffs moved into the toolbar, beside the refresh button, and
-  changes no longer wait in a banner to be refreshed.
-- The settings window is a form, its settings grouped under Appearance,
-  Diffs and Font: the labels line up beside the controls, the controls
-  share a width, and the actions sit at its foot. Its numbers are fields
-  with a stepper beside them, as AppKit draws them, in place of the
-  widgets' own − and + buttons, and the window keeps its actions in view
-  however large the type.
-
-- The code is laid out as `cmd/godiff` and `internal/…`: the app and its
-  views in `internal/app`, the settings and remembered state in
-  `internal/config`, the installed command in `internal/cli`, the editor
-  launch in `internal/editor`, with the repository, patch, highlighting,
-  file icon and process packages unchanged.
-
-### Removed
-
-- GitHub and GitLab pull request review, and the LLM walkthrough.
-- Review comments: adding a comment to a line, copying them as Markdown, and
-  the `copyCommentsOnClose` and `reviewCommentsPrefix` settings. J and K still
-  move between hunks.
+- 在 diff 中查找移入工具栏刷新按钮旁边；改动不再需要在横幅里等待刷新。
+- 设置窗口改为表单，设置按外观、Diff 与字体分组：标签与控件对齐、控件等宽、
+  动作按钮独占底部。数字是带步进器的输入框（与 AppKit 的样式一致），取代控件
+  自带的一对 − 与 + 按钮；无论字号多大，窗口都保持动作按钮可见。
+- 代码按 `cmd/godiff` 与 `internal/…` 划分：应用与其视图在 `internal/app`，
+  设置与记忆的状态在 `internal/config`，安装的命令在 `internal/cli`，编辑器
+  启动在 `internal/editor`，仓库、补丁、高亮、文件图标与进程等包不变。
 
 ## [0.1.0]
 
-### Added
+### 新增
 
-- A native, minimal, local diff viewer for reviewing Git changes and
-  committing them: staged, unstaged and untracked files against `HEAD`,
-  split and unified diffs with syntax and word-level highlighting, viewed
-  files, History, image previews, a file tree with change counts, file
-  icons, find in diffs, a file filter and a command bar.
+- 一个原生、极简、纯本地的 Git 差异查看器，用于审阅改动并把它们提交上去：对照
+  `HEAD` 的已暂存、未暂存与未跟踪文件，分栏与统一两种 diff 布局并带语法高亮与
+  词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
+  中查找，文件过滤与命令栏。
 
-[Unreleased]: https://github.com/lvyueyang/godiff/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/lvyueyang/godiff/releases/tag/v0.1.0
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/easyx-dev/godiff/releases/tag/v0.1.0
