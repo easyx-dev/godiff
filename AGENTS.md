@@ -36,7 +36,7 @@ resources             icon.svg（图标的源）
 icon                  macOS 的 .icns、Assets.car 与资源目录（生成物，已提交）
 .github/workflows     CI 与发布（见「发布」一节）
 .agents/skills        MyGo 维护规范（见「MyGo」一节）
-.agents/commands      发版命令（见「发布」一节）
+.agents/commands      发版与本地安装命令（见「发布」一节）
 ```
 
 ## 常用命令
@@ -104,6 +104,10 @@ MyGo 是本项目唯一的 UI 依赖，`internal/app`、`internal/cli` 等大量
   `internal/app/appicon.go` 的兜底值。
 - 完整流程用 `/deploy`（`.agents/commands/deploy.md`）：检查、提版本号、整理
   更新日志、提交、打 tag、推送。
+- 只在本机换一版生产构建用 `/install`（`.agents/commands/install.md`）：跑与 CI
+  相同的检查，`go tool mygo build` 构建本机平台，再覆盖安装到本机的应用位置
+  （macOS 的 `/Applications`、Windows 的 `%LOCALAPPDATA%\Programs`、Linux 的
+  `~/.local`）；它不改版本号，也不提交。
 - 只想演练构建、不发布时，在 Actions 里手动运行 Release 工作流
   （`workflow_dispatch`）：它只构建并上传产物，不创建 Release。
 - macOS 包目前是 ad-hoc 签名，首次打开要用户自己放行；拿到 Developer ID 后
