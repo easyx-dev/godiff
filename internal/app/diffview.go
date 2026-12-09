@@ -587,8 +587,8 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		if m.Item(locales.OpenInEditor()).Disabled(f.Status == diff.Deleted).Chosen() {
 			w.openInEditor(f.Path, line)
 		}
-		if m.Item(locales.CopyPath()).Chosen() {
-			c.WriteClipboard(f.Path)
+		if m.Item(locales.CopyPathWithLine()).Chosen() {
+			c.WriteClipboard(fmt.Sprintf("%s:%d", f.Path, s.num))
 		}
 	})
 	cell.Children(func() {

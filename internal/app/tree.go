@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"time"
 
 	"github.com/easyx-dev/godiff/internal/fileicon"
@@ -37,6 +38,8 @@ type treeView struct {
 	Again bool
 	// Row draws a row's content after its arrow.
 	Row func(c *ui.Context, i int, selected, focused bool)
+	// Menu fills a row's context menu, unless nil.
+	Menu func(m *ui.Menu, key string)
 	// Label names the tree, for assistive technology.
 	Label string
 }
@@ -53,6 +56,9 @@ func (w *window) tree(c *ui.Context, v *treeView) {
 		key := rows[i].key
 		selected := key == *v.Sel
 		row := ui.Row(c).Height(28).Padding(0, 8, 0, 6+float32(rows[i].depth)*14).Gap(5).Radius(6).MinWidth(0).Cursor(ui.CursorPointer)
+		if v.Menu != nil {
+			row.ContextMenu(func(m *ui.Menu) { v.Menu(m, key) })
+		}
 		textColor := t.Text
 		switch {
 		case selected && focused:
@@ -139,6 +145,24 @@ func (w *window) tree(c *ui.Context, v *treeView) {
 				}
 			}
 		}
+	}
+}
+
+// treePathMenu fills a tree row's menu with the ways to copy its path:
+// the path relative to the repository's root, and the absolute one.
+func (w *window) treePathMenu(c *ui.Context, m *ui.Menu, path string) {
+	if path == "" {
+		return
+	}
+	toast := func() { c.Toast(locales.CopiedFile(filepath.Base(path))) }
+	if m.Item(locales.CopyRelativePath()).Chosen() {
+		c.WriteClipboard(path)
+		toast()
+	}
+	abs, err := w.repo.AbsPath(path)
+	if m.Item(locales.CopyAbsolutePath()).Disabled(err != nil).Chosen() {
+		c.WriteClipboard(abs)
+		toast()
 	}
 }
 

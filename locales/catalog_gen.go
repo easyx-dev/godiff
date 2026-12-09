@@ -2046,6 +2046,36 @@ func (msgs Messages) CopyPath() string {
 	return Catalog.Format(msgs.locale, "copyPath", nil)
 }
 
+// CopyRelativePath says "Copy Relative Path"
+// in the language the app shows.
+func CopyRelativePath() string { return In(i18n.Locale()).CopyRelativePath() }
+
+// CopyRelativePath says "Copy Relative Path"
+// in the language of msgs.
+func (msgs Messages) CopyRelativePath() string {
+	return Catalog.Format(msgs.locale, "copyRelativePath", nil)
+}
+
+// CopyAbsolutePath says "Copy Absolute Path"
+// in the language the app shows.
+func CopyAbsolutePath() string { return In(i18n.Locale()).CopyAbsolutePath() }
+
+// CopyAbsolutePath says "Copy Absolute Path"
+// in the language of msgs.
+func (msgs Messages) CopyAbsolutePath() string {
+	return Catalog.Format(msgs.locale, "copyAbsolutePath", nil)
+}
+
+// CopyPathWithLine says "Copy Path and Line Number"
+// in the language the app shows.
+func CopyPathWithLine() string { return In(i18n.Locale()).CopyPathWithLine() }
+
+// CopyPathWithLine says "Copy Path and Line Number"
+// in the language of msgs.
+func (msgs Messages) CopyPathWithLine() string {
+	return Catalog.Format(msgs.locale, "copyPathWithLine", nil)
+}
+
 // ViewedLabel says "Viewed"
 // in the language the app shows.
 func ViewedLabel() string { return In(i18n.Locale()).ViewedLabel() }

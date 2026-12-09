@@ -503,6 +503,18 @@ func (w *window) fileTree(c *ui.Context) {
 		Toggle: func(key string) { w.closedDirs[key] = !w.closedDirs[key] },
 		Choose: choose,
 		Again:  w.commitOpen,
+		Menu: func(m *ui.Menu, key string) {
+			n := w.treeItems[key]
+			switch {
+			case n == nil:
+				return
+			case n.file >= 0:
+				// A file's row, or a submodule's gitlink.
+				w.treePathMenu(c, m, w.files[n.file].Path)
+			case n.path != "":
+				w.treePathMenu(c, m, n.path)
+			}
+		},
 		Row: func(c *ui.Context, i int, selected, focused bool) {
 			key := rows[i].key
 			n := w.treeItems[key]

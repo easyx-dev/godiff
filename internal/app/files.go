@@ -516,6 +516,7 @@ func (w *window) filesSidebar(c *ui.Context) {
 		Open:   w.treeOpen,
 		Toggle: w.treeToggle,
 		Choose: choose,
+		Menu:   func(m *ui.Menu, key string) { w.treePathMenu(c, m, key) },
 		Row: func(c *ui.Context, i int, selected, focused bool) {
 			p := rows[i].key
 			muted := t.TextMuted

@@ -16,6 +16,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/config"
 	"github.com/easyx-dev/godiff/internal/diff"
 	"github.com/easyx-dev/godiff/internal/git"
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -667,5 +668,41 @@ func TestFileIcons(t *testing.T) {
 		if token, ok := want[f.Path]; ok && (f.kind == nil || f.kind.Token != token) {
 			t.Errorf("%s: icon %+v, want %s", f.Path, f.kind, token)
 		}
+	}
+}
+
+// TestDiffLineCopiesPathWithLine: a line's menu copies its path with the
+// line's number, in place of the path alone.
+func TestDiffLineCopiesPathWithLine(t *testing.T) {
+	w, tt := newTestWindow(t, testRepo(t))
+	idx := -1
+	for i, f := range w.files {
+		if f.Path == "main.go" {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		t.Fatal("no main.go")
+	}
+	w.revealFile(idx)
+	tt.Frame()
+	box, ok := tt.Find("package main")
+	if !ok {
+		t.Fatalf("no code line; texts %q", tt.Texts())
+	}
+	// The code's text has a menu of its own, so the row's opens clear of it.
+	tt.RightClickAt(box.X+box.W+8, box.Y+box.H/2)
+	menu := tt.Menu()
+	if !slices.Contains(menu, locales.CopyPathWithLine()) {
+		t.Fatalf("menu %q, want the path with its line", menu)
+	}
+	if slices.Contains(menu, locales.CopyPath()) {
+		t.Errorf("menu %q copies the path alone too", menu)
+	}
+	if err := tt.ChooseMenuItem(locales.CopyPathWithLine()); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tt.Clipboard(), "main.go:1"; got != want {
+		t.Errorf("clipboard %q, want %q", got, want)
 	}
 }
