@@ -167,6 +167,14 @@ func (w *window) regroup() {
 		if a.group != b.group {
 			return a.group - b.group
 		}
+		// A submodule's entry comes before every file under it, however
+		// deep, not only before those beside it.
+		if a.Submodule && strings.HasPrefix(b.Path, a.Path+"/") {
+			return -1
+		}
+		if b.Submodule && strings.HasPrefix(a.Path, b.Path+"/") {
+			return 1
+		}
 		return git.ComparePaths(sortPath(a), sortPath(b))
 	})
 	w.current, w.selFile = 0, -1

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/easyx-dev/godiff/internal/diff"
 )
 
 // submoduleRepo makes a repository with a committed submodule at sub, and
@@ -115,6 +117,106 @@ func TestSubmoduleCommitChange(t *testing.T) {
 	if status := gitIn(t, dir, "status", "--porcelain"); strings.TrimSpace(status) != "" {
 		t.Errorf("the work tree is not clean after committing the submodule: %q", status)
 	}
+}
+
+// TestSubmoduleRewind covers the note git puts before the colon of a
+// submodule's line when its own diff follows: the entry is still made,
+// and the changes of its own are read from the submodule's repository.
+func TestSubmoduleRewind(t *testing.T) {
+	dir, sub := submoduleRepo(t)
+	writeFile(t, sub, "f.txt", "a\nB\nc\n")
+	gitIn(t, sub, "add", ".")
+	gitIn(t, sub, "commit", "-q", "-m", "B")
+	gitIn(t, dir, "add", "sub")
+	gitIn(t, dir, "commit", "-q", "-m", "Bump the submodule")
+	// The submodule goes back before the commit the parent records.
+	gitIn(t, sub, "reset", "-q", "--hard", "HEAD~1")
+
+	w, _ := newTestWindow(t, dir)
+	entry, nested := submoduleFiles(w)
+	if entry == nil {
+		t.Fatalf("no submodule entry: %v", filePaths(w.files))
+	}
+	if entry.SubNote != "rewind" {
+		t.Errorf("note %q, want the rewind git named", entry.SubNote)
+	}
+	if entry.SubOld == "" || entry.SubNew == "" {
+		t.Errorf("commits %q..%q", entry.SubOld, entry.SubNew)
+	}
+	if len(nested) != 1 {
+		t.Fatalf("nested files %v", filePaths(nested))
+	}
+	f := nested[0]
+	if f.Path != "sub/f.txt" || f.NestedIn != "sub" {
+		t.Errorf("nested %+v", f)
+	}
+	// Both sides come from the submodule's own commits, not the parent's.
+	if got := strings.Join(f.oldLines, "|"); got != "a|B|c" {
+		t.Errorf("old lines %q", got)
+	}
+	if got := strings.Join(f.newLines, "|"); got != "a|b|c" {
+		t.Errorf("new lines %q", got)
+	}
+	if entry.Additions != 1 || entry.Deletions != 1 {
+		t.Errorf("counts +%d -%d", entry.Additions, entry.Deletions)
+	}
+}
+
+// TestSubmoduleUntrackedFiles covers the untracked files inside a
+// submodule, which git's diff does not print: they show under the
+// submodule's entry, and the entry is made when they are its only changes.
+func TestSubmoduleUntrackedFiles(t *testing.T) {
+	dir, sub := submoduleRepo(t)
+	writeFile(t, sub, "u1.txt", "one\n")
+	writeFile(t, sub, "d/u2.txt", "two\n")
+
+	w, tt := newTestWindow(t, dir)
+	entry, nested := submoduleFiles(w)
+	if entry == nil {
+		t.Fatalf("no submodule entry: %v", filePaths(w.files))
+	}
+	if !entry.SubDirty || entry.SubNote != "" {
+		t.Errorf("entry %+v", entry)
+	}
+	// The entry counts the lines of its own changes.
+	if entry.Additions != 2 || entry.Deletions != 0 {
+		t.Errorf("counts +%d -%d", entry.Additions, entry.Deletions)
+	}
+	if len(nested) != 2 {
+		t.Fatalf("nested files %v", filePaths(nested))
+	}
+	for _, f := range nested {
+		if f.Status != diff.Untracked || !f.loaded || len(f.newLines) != 1 {
+			t.Errorf("nested %+v", f)
+		}
+	}
+	// The entry sorts before the files of its own changes.
+	if ei, fi := slices.Index(w.files, entry), slices.Index(w.files, nested[0]); ei > fi {
+		t.Errorf("order %v", filePaths(w.files))
+	}
+	if note := w.fileNote(entry); note == "" {
+		t.Error("the submodule has no note")
+	}
+	// The tree nests the files under the submodule's row.
+	node := w.treeItems["f:sub"]
+	if node == nil || !node.dir || node.file < 0 {
+		t.Fatalf("submodule node %+v", node)
+	}
+	tt.Frame()
+	if !tt.HasText("u1.txt") || !tt.HasText("u2.txt") {
+		t.Errorf("the untracked files do not show: %q", tt.Texts())
+	}
+	// The commit view leaves the files of a submodule's own out: it commits
+	// the submodule's gitlink.
+	w.toggleCommit()
+	tt.Frame()
+	tt.Frame()
+	for _, f := range w.commitFiles() {
+		if f.NestedIn != "" {
+			t.Errorf("the commit lists %s, a change of the submodule's own", f.Path)
+		}
+	}
+	snapshot(t, tt, "submodule-untracked")
 }
 
 func TestSubmoduleDirtyContent(t *testing.T) {

@@ -351,16 +351,21 @@ type submodule struct {
 // shapes are:
 //
 //	Submodule path old..new:
+//	Submodule path old..new (rewind):
 //	Submodule path old..new (new submodule)
 //	Submodule path old...new (submodule deleted)
 //	Submodule path old..new (commits not present)
 //	Submodule path contains modified content
 //	Submodule path contains untracked content
+//
+// git puts the colon that ends a line a diff follows after the note, as
+// "... (rewind):"; it goes before the note is read.
 func parseSubmodule(line string) (submodule, bool) {
 	rest, ok := strings.CutPrefix(line, "Submodule ")
 	if !ok {
 		return submodule{}, false
 	}
+	rest = strings.TrimSuffix(rest, ":")
 	sub := submodule{}
 	if i := strings.LastIndex(rest, " ("); i >= 0 && strings.HasSuffix(rest, ")") {
 		sub.note = rest[i+2 : len(rest)-1]
@@ -371,7 +376,6 @@ func parseSubmodule(line string) (submodule, bool) {
 		sub.dirty = strings.Contains(sub.note, "modified")
 		rest = rest[:i]
 	}
-	rest = strings.TrimSuffix(rest, ":")
 	if i := strings.LastIndexByte(rest, ' '); i >= 0 {
 		if old, new, ok := cutHashes(rest[i+1:]); ok {
 			sub.old, sub.new = old, new

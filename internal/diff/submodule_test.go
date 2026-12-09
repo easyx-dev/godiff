@@ -54,6 +54,37 @@ func TestParseSubmoduleNested(t *testing.T) {
 	}
 }
 
+// TestParseSubmoduleRewind covers the note git puts before the colon when
+// a diff follows it: the submodule's own changes are still read from its
+// entry.
+func TestParseSubmoduleRewind(t *testing.T) {
+	patch := `Submodule sub 3d62eaa..f420588 (rewind):
+diff --git a/sub/f.txt b/sub/f.txt
+index de98044..7be73ce 100644
+--- a/sub/f.txt
++++ b/sub/f.txt
+@@ -1,3 +1,3 @@
+ a
+-b
++B
+ c
+`
+	files := Parse([]byte(patch))
+	if len(files) != 2 {
+		t.Fatalf("files %d: %+v", len(files), files)
+	}
+	sub, nested := files[0], files[1]
+	if !sub.Submodule || sub.Path != "sub" || sub.SubNote != "rewind" {
+		t.Errorf("submodule entry %+v", sub)
+	}
+	if sub.SubOld != "3d62eaa" || sub.SubNew != "f420588" {
+		t.Errorf("submodule commits %q..%q", sub.SubOld, sub.SubNew)
+	}
+	if nested.Path != "sub/f.txt" || nested.NestedIn != "sub" {
+		t.Errorf("nested file %+v", nested)
+	}
+}
+
 func TestParseSubmoduleShapes(t *testing.T) {
 	for _, tc := range []struct {
 		line string
@@ -61,6 +92,7 @@ func TestParseSubmoduleShapes(t *testing.T) {
 	}{
 		{"Submodule sub abc1234..def5678:", submodule{path: "sub", old: "abc1234", new: "def5678"}},
 		{"Submodule sp ace abc1234..def5678:", submodule{path: "sp ace", old: "abc1234", new: "def5678"}},
+		{"Submodule sub abc1234..def5678 (rewind):", submodule{path: "sub", old: "abc1234", new: "def5678", note: "rewind"}},
 		{"Submodule sub 0000000...def5678 (new submodule)", submodule{path: "sub", old: "0000000", new: "def5678", note: "new submodule"}},
 		{"Submodule sub abc1234...0000000 (submodule deleted)", submodule{path: "sub", old: "abc1234", new: "0000000", note: "submodule deleted"}},
 		{"Submodule sub abc1234..def5678 (commits not present)", submodule{path: "sub", old: "abc1234", new: "def5678", note: "commits not present"}},

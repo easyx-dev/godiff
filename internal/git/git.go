@@ -212,6 +212,7 @@ func (r *Repo) WorkingTree(opts Options) ([]*diff.File, error) {
 	files = append(files, untracked...)
 	r.markConflicts(files)
 	r.markGenerated(files, "")
+	files = r.withSubmoduleUntracked(files)
 	SortFiles(files)
 	return files, nil
 }
@@ -222,6 +223,12 @@ const maxUntracked = 1000
 // untrackedFiles returns the changes of the untracked files, with
 // directories of build output and dependencies as one row each.
 func (r *Repo) untrackedFiles() ([]*diff.File, error) {
+	return r.untrackedFilesAt("")
+}
+
+// untrackedFilesAt is untrackedFiles with every path under prefix, the
+// submodule holding them.
+func (r *Repo) untrackedFilesAt(prefix string) ([]*diff.File, error) {
 	paths, err := r.Untracked()
 	if err != nil {
 		return nil, err
@@ -231,12 +238,14 @@ func (r *Repo) untrackedFiles() ([]*diff.File, error) {
 		if i == maxUntracked {
 			more := len(paths) - maxUntracked
 			files = append(files, &diff.File{
-				Path: fmt.Sprintf("untracked:+%d", more), Status: diff.Untracked, Directory: true,
-				Untracked: more, Fingerprint: fmt.Sprint("more:", more),
+				Path: prefix + fmt.Sprintf("untracked:+%d", more), Status: diff.Untracked, Directory: true,
+				Untracked: more, Fingerprint: fmt.Sprintf("more:%s%d", prefix, more),
 			})
 			break
 		}
-		files = append(files, r.untrackedFile(path))
+		f := r.untrackedFile(path)
+		f.Path, f.OldPath = prefix+path, prefix+path
+		files = append(files, f)
 	}
 	args := []string{"-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--directory", "-z", "--"}
 	for _, g := range generatedDirs {
@@ -251,13 +260,10 @@ func (r *Repo) untrackedFiles() ([]*diff.File, error) {
 			}
 			seen[dir] = true
 			files = append(files, &diff.File{
-				Path: dir, OldPath: dir, Status: diff.Untracked, Directory: true,
-				UntrackedDir: true, Fingerprint: "dir:" + dir,
+				Path: prefix + dir, OldPath: prefix + dir, Status: diff.Untracked, Directory: true,
+				UntrackedDir: true, Fingerprint: "dir:" + prefix + dir,
 			})
 		}
-	}
-	for _, f := range files {
-		f.OldPath = f.Path
 	}
 	return files, nil
 }
@@ -283,6 +289,134 @@ func (r *Repo) untrackedFile(path string) *diff.File {
 		return &diff.File{Path: path, OldPath: path, Status: diff.Untracked}
 	}
 	return diff.NewFileFromContent(path, data, diff.Untracked)
+}
+
+// withSubmoduleUntracked adds the changes of the untracked files inside
+// the repository's submodules, recursively, and an entry for each submodule
+// whose own changes git's diff did not name: one changed by untracked
+// content alone, which has no line of its own.
+func (r *Repo) withSubmoduleUntracked(files []*diff.File) []*diff.File {
+	subs := r.submodulePaths("")
+	if len(subs) == 0 {
+		return files
+	}
+	named := map[string]bool{}
+	for _, f := range files {
+		if f.Submodule {
+			named[f.Path] = true
+		}
+	}
+	set := map[string]bool{}
+	for _, p := range subs {
+		set[p] = true
+	}
+	dirty := map[string]bool{}
+	read := map[string]bool{}
+	var added []*diff.File
+	for _, path := range subs {
+		if read[path] {
+			continue
+		}
+		dir := filepath.Join(r.Root, filepath.FromSlash(path))
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+			continue // not checked out
+		}
+		read[path] = true
+		sub, err := Open(dir)
+		if err != nil || !sameDir(sub.Root, dir) {
+			continue
+		}
+		fs, err := sub.untrackedFilesAt(path + "/")
+		if err != nil || len(fs) == 0 {
+			continue
+		}
+		for _, f := range fs {
+			f.NestedIn = path
+			f.SubDirty = true
+			f.Generated = LooksGenerated(f.Path)
+		}
+		added = append(added, fs...)
+		dirty[path] = true
+		// The submodule holding it is dirty too, as git's status has it.
+		for p := path; ; {
+			i := strings.LastIndexByte(p, '/')
+			if i < 0 {
+				break
+			}
+			p = p[:i]
+			if set[p] {
+				dirty[p] = true
+			}
+		}
+	}
+	if len(added) == 0 {
+		return files
+	}
+	// The entries git did not name, the outer ones first, so each is held
+	// by the submodule holding it.
+	missing := make([]string, 0, len(dirty))
+	for p := range dirty {
+		if !named[p] {
+			missing = append(missing, p)
+		}
+	}
+	slices.SortFunc(missing, func(a, b string) int {
+		if c := strings.Count(a, "/") - strings.Count(b, "/"); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	for _, path := range missing {
+		e := &diff.File{
+			Path: path, OldPath: path, Status: diff.Modified, Submodule: true, SubDirty: true,
+			Fingerprint: "submodule-untracked:" + path,
+		}
+		if h := diff.SubmoduleHolding(path, files); h != nil {
+			e.NestedIn = h.Path
+		}
+		files = append(files, e)
+	}
+	return append(files, added...)
+}
+
+// submodulePaths returns the paths of the submodules under the repository,
+// or under prefix, the submodule holding them, recursively. It reads the
+// .gitmodules of each: git submodule status would be much slower.
+func (r *Repo) submodulePaths(prefix string) []string {
+	if _, err := os.Stat(filepath.Join(r.Root, ".gitmodules")); err != nil {
+		return nil
+	}
+	out, err := r.Git("config", "-z", "--file", ".gitmodules", "--get-regexp", `\.path$`)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, rec := range bytes.Split(out, []byte{0}) {
+		_, path, ok := bytes.Cut(rec, []byte{'\n'})
+		if !ok || len(path) == 0 {
+			continue
+		}
+		p := string(path)
+		paths = append(paths, prefix+p)
+		dir := filepath.Join(r.Root, filepath.FromSlash(p))
+		if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {
+			continue
+		}
+		if sub, err := Open(dir); err == nil && sameDir(sub.Root, dir) {
+			paths = append(paths, sub.submodulePaths(prefix+p+"/")...)
+		}
+	}
+	return paths
+}
+
+// sameDir reports whether two paths name the same directory.
+func sameDir(a, b string) bool {
+	ra, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		return false
+	}
+	rb, err := filepath.EvalSymlinks(b)
+	return err == nil && ra == rb
 }
 
 // Untracked returns the paths of the untracked files that are not
@@ -484,6 +618,7 @@ func (r *Repo) Compare(base string, opts Options) ([]*diff.File, string, error) 
 	}
 	files = append(files, untracked...)
 	r.markGenerated(files, "")
+	files = r.withSubmoduleUntracked(files)
 	SortFiles(files)
 	return files, mb, nil
 }
