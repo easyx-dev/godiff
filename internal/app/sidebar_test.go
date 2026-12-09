@@ -87,3 +87,49 @@ func TestHistorySelectsOnPressFromOutsideSidebar(t *testing.T) {
 	}
 	tt.Release(r.X+r.W/2, r.Y+r.H/2)
 }
+
+// TestFileTreeCountsZeroAndColors: a row of the changes' tree shows only
+// the counts that are not zero — src/new.go added "+4" and no "-0", old.txt
+// removed "-1" and no "+0" — each in the color of the lines it counts.
+func TestFileTreeCountsZeroAndColors(t *testing.T) {
+	w, _ := newTestWindow(t, testRepo(t))
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(10).Children(func() { w.fileTree(c) })
+	}, 300, 600)
+	for _, text := range []string{"+4", "-1"} {
+		if !tt.HasText(text) {
+			t.Errorf("no %q in %q", text, tt.Texts())
+		}
+	}
+	for _, text := range []string{"+0", "-0"} {
+		if tt.HasText(text) {
+			t.Errorf("the tree shows %q", text)
+		}
+	}
+	// The counts are drawn over a background with no hue of its own, so a
+	// pixel leaning to one channel is a glyph of that color.
+	check := func(text string, red bool) {
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("no %q to color", text)
+		}
+		found := false
+		img := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H) && !found; y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				c := img.RGBAAt(x, y)
+				if red && int(c.R) > int(c.G)+20 && int(c.R) > int(c.B)+20 {
+					found = true
+				}
+				if !red && int(c.G) > int(c.R)+20 && int(c.G) > int(c.B)+20 {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%q is not drawn in its color", text)
+		}
+	}
+	check("+4", false)
+	check("-1", true)
+}

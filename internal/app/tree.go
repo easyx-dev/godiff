@@ -206,9 +206,21 @@ func (w *window) treeFileRow(c *ui.Context, pal *palette, f treeFile, selected, 
 		f.Tag()
 	}
 	if ch := f.Change; ch != nil && f.Counts && countable(ch) && (ch.Additions > 0 || ch.Deletions > 0) {
-		ui.Textf(c, "+%s -%s", compact(ch.Additions), compact(ch.Deletions)).
-			Font(w.codeFont()).FontSize(uiSize(10)).TextColor(muted).Shrink(0).
-			Tooltip(locales.AddedLines(ch.Additions) + ", " + locales.RemovedLines(ch.Deletions))
+		// A side that counted no line is left out, and each of the counts
+		// takes the color of the lines it counts, muted as the row is.
+		add, del := pal.addText, pal.delText
+		if dim || selected && focused {
+			add, del = muted, muted
+		}
+		tip := locales.AddedLines(ch.Additions) + ", " + locales.RemovedLines(ch.Deletions)
+		if ch.Additions > 0 {
+			ui.Text(c, "+"+compact(ch.Additions)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(add).
+				Shrink(0).Tooltip(tip)
+		}
+		if ch.Deletions > 0 {
+			ui.Text(c, "-"+compact(ch.Deletions)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(del).
+				Shrink(0).Tooltip(tip)
+		}
 	}
 	if ch := f.Change; ch != nil {
 		letter := statusColor(ch.Status, pal, t)
