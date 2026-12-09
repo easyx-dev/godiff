@@ -230,6 +230,8 @@ agent 不认这条命令时，把下面这段贴给它：
 
 ## 致谢
 
+- [egoist/godiff](https://github.com/egoist/godiff)：本仓库是它的 fork，现在的
+  实现是基于它重构的。
 - [MyGo](https://mygo.egoist.dev/)：本项目使用的原生 UI 框架。
 - [@pierre/trees](https://www.npmjs.com/package/@pierre/trees)：文件图标数据
   来自它的包，版权归 Pierre Computer Company，Apache-2.0 许可，见
