@@ -4,8 +4,40 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/ui"
 )
+
+// TestTopBarsFollowTheWindowTitleBar: the bars along the top take the
+// room the window controls take, and shrink to 40 in full screen, where
+// they hide, so the strip that comes down with the menu bar shows the bars
+// themselves.
+func TestTopBarsFollowTheWindowTitleBar(t *testing.T) {
+	w, tt := newTestWindow(t, testRepo(t))
+	if w.tab != 0 {
+		t.Fatalf("the sidebar shows tab %d", w.tab)
+	}
+	// The filter waits below the bar, so it moves as the bar does.
+	field := func() float32 {
+		t.Helper()
+		r, ok := tt.Find(locales.FilterFiles())
+		if !ok {
+			t.Fatalf("no filter in %q", tt.Texts())
+		}
+		return r.Y
+	}
+	tt.SetTitleBar(ui.TitleBar{Height: 52, Left: 79})
+	tt.Frame()
+	windowed := field()
+	tt.SetTitleBar(ui.TitleBar{Height: 30})
+	tt.Frame()
+	short := field()
+	tt.SetTitleBar(ui.TitleBar{})
+	tt.Frame()
+	if full := field(); windowed-short != 12 || short != full {
+		t.Fatalf("the filter sits at %v windowed, %v in a bar of 30 and %v in full screen, want 12 apart and 40 at least", windowed, short, full)
+	}
+}
 
 func TestFileTreeSelectsOnPressFromOutsideSidebar(t *testing.T) {
 	w, _ := newTestWindow(t, testRepo(t))

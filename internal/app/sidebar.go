@@ -300,7 +300,7 @@ func (w *window) sidebar(c *ui.Context) {
 		// keep to the right, clear of the traffic lights, on macOS, and
 		// to the left elsewhere, where the window buttons are on the right.
 		mac := runtime.GOOS == "darwin"
-		ui.Row(c).Height(titleBarHeight).Padding(0, right, 0, left).Gap(6).DragWindow().Children(func() {
+		ui.Row(c).Height(titleBarHeight(c)).Padding(0, right, 0, left).Gap(6).DragWindow().Children(func() {
 			if mac {
 				ui.Spacer(c)
 			}
@@ -350,8 +350,10 @@ func (w *window) sidebarBg(t *ui.Theme) ui.Color {
 }
 
 // titleBarHeight is the height of the bars along the top, which centers
-// their controls on the traffic lights of a window with an inset title bar.
-const titleBarHeight = 52
+// their controls on the traffic lights: the room the controls take, at
+// least 40, and in full screen only that, where they hide behind the menu
+// bar.
+func titleBarHeight(c *ui.Context) float32 { return max(c.TitleBar().Height, 40) }
 
 // tabControl switches the sidebar between the changes, the history and
 // the files of the work tree, and reports a switch.

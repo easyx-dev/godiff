@@ -232,10 +232,15 @@ func openWindow(dir string, src source) error {
 		MinWidth:       720,
 		MinHeight:      420,
 		StateKey:       "main",
-		TitleBarStyle:  mygo.TitleBarHiddenInset,
+		TitleBarStyle:  mygo.TitleBarHidden,
 		TitleBarHeight: 52,
-		Vibrancy:       mygo.VibrancySidebar,
-		Content:        ui.View(w.view),
+		// The traffic lights sit in the title bar along the top that the
+		// view draws, centered on it. No toolbar gives them their room: in
+		// full screen its empty band would come back with the menu bar and
+		// cover the bar.
+		TrafficLightPosition: &mygo.Point{X: 19, Y: 19},
+		Vibrancy:             mygo.VibrancySidebar,
+		Content:              ui.View(w.view),
 	})
 	setWindowIcon(w.win)
 	windowsMu.Lock()
