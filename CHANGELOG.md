@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.3.0]
+
 ### 新增
 
 - 文件树（Changes 与 Files 标签页）的文件与目录可以右键复制相对路径或绝对路径；
@@ -74,6 +76,7 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.2.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/easyx-dev/godiff/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/easyx-dev/godiff/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/easyx-dev/godiff/releases/tag/v0.1.0
