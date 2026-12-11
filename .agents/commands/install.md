@@ -15,7 +15,7 @@ macOS、Windows、Linux 都支持，装的是本机平台。`go tool mygo build`
 ```sh
 go env GOOS GOARCH          # darwin / windows / linux，下面按它选小节
 git status --short          # 这次装进去的就是这些改动
-sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json
+jq -r .version version.json
 ```
 
 再记下本机已装的版本，装完对比用；读不到就是首次安装：
@@ -32,7 +32,7 @@ ls "$HOME/.local/godiff.app" 2>/dev/null
 (Get-Item "$env:LOCALAPPDATA\Programs\Godiff\Godiff.exe" -ErrorAction SilentlyContinue).VersionInfo.FileVersion
 ```
 
-这个命令不改版本号，所以装出来的应用仍然报 `mygo.json` 里的版本，只是带上了尚未
+这个命令不改版本号，所以装出来的应用仍然报 `version.json` 里的版本，只是带上了尚未
 发布的改动。要一个真正的版本号，先走 `/deploy`；这一点要在报告里说清楚。
 
 ## 2. 退出正在运行的应用
@@ -56,7 +56,9 @@ taskkill /IM Godiff.exe /F 2>$null
 
 ## 3. 跑完整检查
 
-与 CI 一致，任何一条失败都先修好再继续，不要跳过，也不要先装上去再说：
+需要 Bun 或 Node.js 22.6+：`mygo.config.ts` 由它求值，`mygo i18n check` 与
+`mygo build` 都会用到。与 CI 一致，任何一条失败都先修好再继续，不要跳过，也不要
+先装上去再说：
 
 ```sh
 test -z "$(gofmt -l .)"
@@ -84,6 +86,11 @@ go tool mygo build
   NSIS 时 mygo 会自己下载）。
 - Linux：`godiff`、`godiff-<版本>-linux-<arch>.tar.gz`、
   `godiff_<版本>_<arch>.deb` 与 `install.sh`。
+
+本机构建没有 CI 的签名凭据：macOS 是 ad-hoc、Windows 不签名，配置里也没有更新
+私钥，构建会提示 `Not signing an update`（没有更新清单与增量包），这些都属正常。
+但构建里已经带上了更新源：官方发布更高版本后，这个本机构建也会提示更新，安装后
+会覆盖本机的改动。测试时留意这一点。
 
 `build/` 是产物目录，不要提交。
 
@@ -124,7 +131,7 @@ Copy-Item "build\windows-$(go env GOARCH)\*" "$env:LOCALAPPDATA\Programs\Godiff"
 ### Linux
 
 ```sh
-version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json)
+version=$(jq -r .version version.json)
 dir="build/linux-$(go env GOARCH)"
 sh "$dir/install.sh" "$dir/godiff-$version-linux-$(go env GOARCH).tar.gz"
 ```
@@ -134,8 +141,9 @@ sh "$dir/install.sh" "$dir/godiff-$version-linux-$(go env GOARCH).tar.gz"
 不需要包管理器，也不需要密码；`install.sh` 与 `tar.gz` 是 `build/linux-<arch>/`
 里并排的两个文件，`tar.gz` 里只有应用本身。
 
-`mygo.json` 没有配 `linux.command`，所以不会装 `~/.local/bin/godiff`；要的话用
-应用菜单里的 **Godiff → Install Command Line Tool…**。
+`mygo.config.ts` 配了 `linux.command: "godiff"`，所以 `install.sh` 会把
+`godiff` 命令装进 `~/.local/bin`；`.deb` 装的是 `/usr/bin/godiff`。应用菜单里的
+**Godiff → Install Command Line Tool…** 仍可用。
 
 ## 6. 验证
 
@@ -175,7 +183,7 @@ Windows 与 Linux 用装好的可执行文件确认版本与用法：
 ## 7. 报告
 
 - 平台、旧版本 → 新版本（首次安装就写「首次安装 <版本>」），并说明这是
-  `mygo.json` 的版本号加工作树里未发布的改动，正式版本号走 `/deploy`。
+  `version.json` 的版本号加工作树里未发布的改动，正式版本号走 `/deploy`。
 - 产物路径、安装位置、签名状态（macOS 是 ad-hoc）与验证结果。
 - 怎么打开：macOS `open -a Godiff`，Windows 开始菜单里的 Godiff，Linux 应用
   菜单里的 Godiff。

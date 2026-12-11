@@ -24,7 +24,7 @@ Release 要 `gh` 已登录），先停下来告诉用户。
 
 ## 2. 定版本号
 
-- 参数 `$1` 给了版本号就用它，先确认它形如 `X.Y.Z`，并且大于 `mygo.json` 里
+- 参数 `$1` 给了版本号就用它，先确认它形如 `X.Y.Z`，并且大于 `version.json` 里
   当前的版本。
 - `$1` 没给：看「未发布」一节，有新增或变更就递增 minor，只有修复就递增 patch。
   用 AskUserQuestion 让用户确认推断出来的版本号，不要自己拍板。
@@ -34,7 +34,7 @@ Release 要 `gh` 已登录），先停下来告诉用户。
 
 两处必须一致，改完确认没有第三处：
 
-- `mygo.json` 的 `version`
+- `version.json` 的 `version`
 - `internal/app/appicon.go` 里 `version = "..."` 的兜底值
 
 ## 4. 完善 `CHANGELOG.md`
@@ -59,7 +59,15 @@ Release 要 `gh` 已登录），先停下来告诉用户。
 
 ## 5. 跑完整检查
 
-任何一条失败都先修好再继续，不要往下走：
+需要 Bun 或 Node.js 22.6+（`mygo.config.ts` 由它求值），否则 `mygo build`、
+`mygo generate` 与 `mygo i18n check` 都会失败。发版还需要更新签名私钥已经在仓库
+secret 里，否则 tag 的检查会失败：
+
+```sh
+gh secret list | grep -q '^MYGO_UPDATER_PRIVATE_KEY'
+```
+
+任何一条检查失败都先修好再继续，不要往下走：
 
 ```sh
 test -z "$(gofmt -l .)"
@@ -71,7 +79,8 @@ CGO_ENABLED=0 go test ./...
 go tool mygo build        # 本机平台的打包冒烟测试：图标、资源、.app 与磁盘映像
 ```
 
-`go test` 在 macOS 上跑；改动涉及共享状态时再加 `-race`。
+`go test` 在 macOS 上跑；改动涉及共享状态时再加 `-race`。本机构建没有签名凭据，
+macOS 是 ad-hoc，也没有更新私钥（会提示 `Not signing an update`），属正常。
 
 ## 6. 提交
 
@@ -95,9 +104,10 @@ tag 要打在包含版本号与更新日志的那次提交上。
 ## 8. 报告
 
 给用户 `gh run list --workflow release.yml --limit 1` 里那条运行的链接（找不到
-就用 `gh run list --limit 1`；需要时用 `gh run watch` 盯着），说明它会构建
-macOS 通用包、Windows 与 Linux 的 amd64 / arm64 安装包，并在全部构建通过后
-自动把 Release 发布出来。
+就用 `gh run list --limit 1`；需要时用 `gh run watch` 盯着），说明它会先建 draft
+Release，再构建 macOS 通用包、Windows 与 Linux 的 amd64 / arm64 安装包；tag 运行时
+各平台用 `-upload` 把安装包连同签名的更新清单与增量包直接传进 draft，全部通过后
+工作流自动发布 Release。签名与公证取决于证书 secrets，缺失时会跳过。
 
 ## 出问题怎么办
 

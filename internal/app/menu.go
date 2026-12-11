@@ -6,6 +6,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/cli"
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 )
 
 // focused returns the project shown in the frame of the window with the
@@ -41,6 +42,7 @@ func buildMenu() *mygo.Menu {
 	appMenu = mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
 			{Label: locales.AboutTitle(), Click: func(*mygo.MenuItem, *mygo.Window) { showAbout() }},
+			updater.MenuItem(),
 			mygo.Separator(),
 			{Label: locales.AppSettings(), Accelerator: "CmdOrCtrl+,", Click: inWindow(func(w *window) { w.openSettings() })},
 			{Label: locales.AppConfigFile(), Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},

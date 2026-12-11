@@ -16,6 +16,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # mygo.config.ts is evaluated by a JavaScript runtime.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Build
@@ -24,5 +28,7 @@ jobs:
         run: go vet ./...
       - name: Vet the UI
         run: go tool mygo vet .
+      - name: Check the catalogs
+        run: go tool mygo i18n check
       - name: Test
         run: CGO_ENABLED=0 go test ./...

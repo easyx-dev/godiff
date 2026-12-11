@@ -59,19 +59,29 @@
 - **拖选代码**后 <kbd>⌘C</kbd> 即可复制，行号不会被复制进去。
 - **中英文双语**：视图、命令栏、对话框、菜单与快捷键全部支持，默认中文。
 
+### 更新
+
+- 已安装的应用每天在后台检查一次新版本；**Godiff → 检查更新…** 可以随时手动
+  检查，查看更新说明并安装，装完重启进入新版本。开发构建与包管理器安装的版本
+  不会自动更新。
+
 ## 安装
 
 从 [Releases](https://github.com/easyx-dev/godiff/releases) 下载，安装包在打
 tag 时由 [CI](.github/workflows/release.yml) 在三个平台上构建：
 
 - **macOS**：`Godiff <版本>.dmg`，一个通用包，Apple Silicon 与 Intel 都能用。
-  它目前没有签名，首次打开会被 Gatekeeper 拦下，在「系统设置 → 隐私与安全性」
-  里点「仍要打开」即可。
+  发布流程已接好 Developer ID 签名与公证，配置证书后产物可直接打开；目前尚未
+  配置证书，所以仍是 ad-hoc 签名，首次打开会被 Gatekeeper 拦下，在「系统设置 →
+  隐私与安全性」里点「仍要打开」即可。
 - **Windows**：`Godiff Setup <版本> <arch>.exe`，按 CPU 选 `amd64` 或 `arm64`，
-  装到用户目录，能在应用内更新。
-- **Linux**：`godiff_<版本>_<arch>.deb`，或者
-  `godiff-<版本>-linux-<arch>.tar.gz`（解开后跑里面的 `install.sh` 装到
+  装到用户目录，能在应用内更新。配置代码签名证书后安装器会带上签名，否则
+  SmartScreen 仍会提示。
+- **Linux**：`godiff_<版本>_<arch>.deb`（装好后 `godiff` 命令就在 PATH 里），
+  或者 `godiff-<版本>-linux-<arch>.tar.gz`（解开后跑里面的 `install.sh` 装到
   `~/.local`）。
+
+发布产物随附签名的更新清单，有旧版本时还会生成增量包，安装后的应用据此自动更新。
 
 从源码跑见下面的「用法」；想在本机构建生产版并覆盖安装，见「开发」里的
 [「在本机构建生产版并覆盖安装」](#在本机构建生产版并覆盖安装)。
@@ -147,6 +157,9 @@ go run ./cmd/godiff [<commit> | <branch>] [<path>]
 
 ## 开发
 
+构建、`mygo dev` 与 `generate` 需要 Bun 或 Node.js 22.6+（`mygo.config.ts`
+由它们求值）；`go run`、`go build` 与 `go test` 不需要。
+
 ```sh
 go run ./cmd/godiff       # 跑一次应用，改动后不自动重建
 go tool mygo dev          # 应用边改边重建
@@ -163,8 +176,8 @@ go run ./tools/genfileicons <@pierre/trees 包>  # 更新文件图标
 `go generate` 用 `tools/genicon` 把 `resources/icon.svg` 渲染成内嵌的
 `internal/app/icon.png`，再用 `tools/genassets` 通过 Xcode 的 `actool` 由它构建
 `icon/Assets.car`；两者的产物都已提交，所以 `go build` 以及没有 Xcode 的构建都
-不需要它们。`mygo.json` 把这张 PNG 指定为应用的 `icon`，把资源目录指定为
-`macos.icon`。
+不需要它们。`mygo.config.ts` 把这张 PNG 指定为应用的 `icon`，把资源目录指定为
+`macos.icon`；版本号来自 `version.json`，签名与公证只在 CI 提供证书时启用。
 
 开发构建（`go run` 与 `mygo dev`）安装的命令行工具叫 `godiff-dev`，与已安装的
 `godiff` 并存，打开的是那个构建本身，不会顶替正式版装的 `godiff`。
@@ -198,13 +211,14 @@ agent 不认这条命令时，把下面这段贴给它：
 安装，最后确认版本号与能启动。不要改版本号，也不要提交。
 ```
 
-只支持本机构建本机安装（macOS、Windows、Linux 都行），需要装好 Go。它装的是
-`mygo.json` 的版本号加上工作树里未发布的改动，不会改版本号，也不会提交；想要一个
-正式的版本号与各平台的安装包，见 [.agents/commands/deploy.md](.agents/commands/deploy.md)。
+只支持本机构建本机安装（macOS、Windows、Linux 都行），需要装好 Go 与 Bun 或
+Node.js 22.6+。它装的是 `version.json` 的版本号加上工作树里未发布的改动，不会
+改版本号，也不会提交；想要一个正式的版本号与各平台的安装包，见
+[.agents/commands/deploy.md](.agents/commands/deploy.md)。
 
 代码分成这几部分：
 
-- `cmd/godiff`：入口，只有一行，调用 `internal/app`。`mygo.json` 的 `main`
+- `cmd/godiff`：入口，只有一行，调用 `internal/app`。`mygo.config.ts` 的 `main`
   字段指向它，`go tool mygo` 据此构建与监听。
 - `internal/app`：应用与它的视图：窗口与会话（`window.go`）、布局（`view.go`、
   `sidebar.go`、`diffview.go`、`commit.go`、`palette.go`）、diff 表面的行

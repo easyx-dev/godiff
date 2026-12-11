@@ -12,6 +12,7 @@ import (
 
 	"github.com/easyx-dev/godiff/internal/cli"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -151,6 +152,9 @@ func Main() {
 		name = n
 	}
 	mygo.App.SetName(name)
+	// The update window, which the menu offers: the app checks for a new
+	// version in the background and installs it when asked.
+	mygo.Use(native.Plugin)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return // the running instance opens the window
 	}

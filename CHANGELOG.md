@@ -6,6 +6,20 @@
 
 ## [未发布]
 
+## [0.5.0]
+
+### 新增
+
+- 应用可以自动更新：已安装的版本每天在后台检查一次，Godiff → 检查更新… 可以
+  随时手动检查，查看更新说明并安装，装完重启进入新版本。开发构建与包管理器安装
+  的版本不检查。
+
+### 变更
+
+- 发布包现在附带签名的更新清单与增量更新；安装包开始支持签名与公证，配置证书后
+  macOS 可直接打开、Windows 不再触发 SmartScreen 警告（当前发布尚未配置证书）。
+- Linux 的 `.deb` 安装后会把 `godiff` 命令放进 PATH。
+
 ## [0.4.0]
 
 ### 新增
@@ -90,7 +104,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.4.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/easyx-dev/godiff/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/easyx-dev/godiff/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/easyx-dev/godiff/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/easyx-dev/godiff/compare/v0.1.0...v0.2.0

@@ -10,10 +10,10 @@ Godiff 是一个原生、极简、纯本地的 Git 差异查看器：审阅工�
 
 - 模块路径：`github.com/easyx-dev/godiff`
 - Go 版本：见 `go.mod`（`go 1.27.1`）
-- 版权：`© 2026 easyx-dev`（`LICENSE`、`mygo.json`、`locales/*.json` 的
+- 版权：`© 2026 easyx-dev`（`LICENSE`、`mygo.config.ts`、`locales/*.json` 的
   `aboutCopyright` 三处必须一致）
-- 主要开发平台：macOS（CI 只在 `macos-latest` 上跑，MyGo 的原生层也是在这里
-  验证的）
+- 主要开发平台：macOS（CI 的检查在 `macos-latest` 上跑，MyGo 的原生层也是在这里
+  验证的；发布的 Windows 与 Linux 安装包在 `ubuntu-latest` 上构建）
 
 ## 目录结构
 
@@ -34,6 +34,8 @@ locales               中英文文案与生成的类型化访问器
 tools                 genicon / genassets / genfileicons 代码生成器
 resources             icon.svg（图标的源）
 icon                  macOS 的 .icns、Assets.car 与资源目录（生成物，已提交）
+mygo.config.ts        应用配置（签名、公证与更新源按环境变量条件启用）
+version.json          版本号的唯一来源（配置与 CI 都读它）
 .github/workflows     CI 与发布（见「发布」一节）
 .agents/skills        MyGo 维护规范（见「MyGo」一节）
 .agents/commands      发版与本地安装命令（见「发布」一节）
@@ -56,6 +58,10 @@ go run ./tools/genfileicons <@pierre/trees 包>   # 更新文件图标
 
 `build/` 与 `.mygo/` 是构建产物，`.zcode/plans/` 是本地草稿，都在 `.gitignore`
 里。
+
+`mygo.config.ts` 由 Bun 或 Node.js 22.6+ 求值，凡是要读配置的命令（`go tool
+mygo build`、`dev`、`generate`、`i18n check`）都需要其中之一；`go run`、
+`go build` 与 `go test` 不需要。
 
 ## 代码规范
 
@@ -97,21 +103,30 @@ MyGo 是本项目唯一的 UI 依赖，`internal/app`、`internal/cli` 等大量
 ## 发布
 
 - tag 是唯一的发布入口：推一个 `v<版本>` 的 tag，`.github/workflows/release.yml`
-  会先跑格式、构建、vet、i18n 检查与测试，再在 macOS 上产出一个通用磁盘映像，
-  在 Windows 与 Linux 上产出 amd64 与 arm64 的安装包，最后把
-  `CHANGELOG.md` 里该版本的段落作为正文发布 Release。
-- tag 必须与 `mygo.json` 的 `version` 一致（工作流会校验），版本号的另一处在
+  先跑格式、构建、vet、i18n 检查与测试，再建 draft Release，然后并行构建三个平台
+  （macOS 通用 dmg、Windows 与 Linux 的 amd64/arm64 安装包）。tag 运行时每个
+  平台都带 `-upload`：安装包与签名的 `update-<platform>.json`、增量包直接进入
+  draft，最后工作流把它发布出去。
+- 自动更新与签名：`go tool mygo keygen` 生成的私钥放在仓库 secret
+  `MYGO_UPDATER_PRIVATE_KEY`，公钥在 `mygo.config.ts` 的 `updates.publicKey`。
+  密钥更换后已安装的应用会拒绝新版本，**不要**重新生成。macOS 与 Windows 的
+  签名也来自 secrets，缺失时构建自动跳过：
+  - macOS：`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`APPLE_ID`、
+    `APPLE_TEAM_ID`、`APPLE_APP_PASSWORD`（工作流从证书导出签名 identity）
+  - Windows：`WINDOWS_CERTIFICATE`、`WINDOWS_CERTIFICATE_PASSWORD`
+- tag 必须与 `version.json` 的 `version` 一致（工作流会校验），版本号的另一处在
   `internal/app/appicon.go` 的兜底值。
 - 完整流程用 `/deploy`（`.agents/commands/deploy.md`）：检查、提版本号、整理
   更新日志、提交、打 tag、推送。
 - 只在本机换一版生产构建用 `/install`（`.agents/commands/install.md`）：跑与 CI
   相同的检查，`go tool mygo build` 构建本机平台，再覆盖安装到本机的应用位置
   （macOS 的 `/Applications`、Windows 的 `%LOCALAPPDATA%\Programs`、Linux 的
-  `~/.local`）；它不改版本号，也不提交。
+  `~/.local`）；它不改版本号，也不提交。本机构建没有签名凭据，macOS 是 ad-hoc，
+  也没有更新私钥（会提示 `Not signing an update`），属正常。
 - 只想演练构建、不发布时，在 Actions 里手动运行 Release 工作流
   （`workflow_dispatch`）：它只构建并上传产物，不创建 Release。
-- macOS 包目前是 ad-hoc 签名，首次打开要用户自己放行；拿到 Developer ID 后
-  在 `mygo.json` 的 `macos.signingIdentity` 与 `macos.notarize` 里接上。
+- 应用内自动更新：`mygo.Use(native.Plugin)` 与菜单里的「检查更新…」；开发构建与
+  包管理器安装的应用不检查，开发构建会说明原因。
 
 ## 提交
 

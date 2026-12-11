@@ -1,9 +1,10 @@
 name: Release
 
 on:
-  # A tag is the only way to publish: it builds every platform and creates
-  # the release of that tag. Run the workflow by hand to build without
-  # publishing, as a rehearsal.
+  # A tag is the only way to publish: it builds every platform, signs the
+  # installers and uploads them with their update manifests to a draft
+  # release, which the workflow publishes. Run the workflow by hand to
+  # build without publishing, as a rehearsal.
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -26,12 +27,34 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # mygo.config.ts is evaluated by a JavaScript runtime, as is the
+      # i18n check below.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the versions agree
+        run: |
+          version=$(jq -r .version version.json)
+          fallback=$(sed -n 's/^[[:space:]]*version = "\(.*\)"/\1/p' internal/app/appicon.go)
+          if [ "$version" != "$fallback" ]; then
+            echo "version.json is $version, but the About fallback in internal/app/appicon.go is $fallback: keep them equal." >&2
+            exit 1
+          fi
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json)
+          version=$(jq -r .version version.json)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "mygo.json is version $version, but the tag is $GITHUB_REF_NAME: bump the version before tagging." >&2
+            echo "version.json is version $version, but the tag is $GITHUB_REF_NAME: bump the version before tagging." >&2
+            exit 1
+          fi
+      - name: Check the update signing key
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            echo "Add the key of 'go tool mygo keygen' as the MYGO_UPDATER_PRIVATE_KEY secret: without it the release carries no updates." >&2
             exit 1
           fi
       - name: Format
@@ -47,70 +70,24 @@ jobs:
       - name: Test
         run: CGO_ENABLED=0 go test ./...
 
-  build:
+  draft-release:
     needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # One universal disk image serves Apple Silicon and Intel Macs.
-          - os: macos-latest
-            platform: darwin/universal
-            dir: darwin-universal
-            files: build/darwin-universal/*.dmg
-          - os: ubuntu-latest
-            platform: linux/amd64
-            dir: linux-amd64
-            # The install script is the same for every Linux target.
-            files: |
-              build/linux-amd64/*.deb
-              build/linux-amd64/*.tar.gz
-              build/linux-amd64/install.sh
-          - os: ubuntu-latest
-            platform: linux/arm64
-            dir: linux-arm64
-            files: |
-              build/linux-arm64/*.deb
-              build/linux-arm64/*.tar.gz
-          # NSIS, which makes the installer, is downloaded on Windows, so the
-          # Windows builds run there rather than cross-compile.
-          - os: windows-latest
-            platform: windows/amd64
-            dir: windows-amd64
-            files: build/windows-amd64/*Setup*.exe
-          - os: windows-latest
-            platform: windows/arm64
-            dir: windows-arm64
-            files: build/windows-arm64/*Setup*.exe
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Build
-        run: go tool mygo build -platform ${{ matrix.platform }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.dir }}
-          path: ${{ matrix.files }}
-          if-no-files-found: error
-
-  release:
-    needs: build
-    # A rehearsal run builds without publishing.
-    if: startsWith(github.ref, 'refs/tags/')
+    # Runs on every trigger, so that the builds never race to create the
+    # draft. A rehearsal run creates nothing.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Write the release notes
+      - name: Create the draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' mygo.json)
+          tag="$GITHUB_REF_NAME"
+          # A re-run finds the draft of the earlier attempt.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            exit 0
+          fi
+          version=$(jq -r .version version.json)
           awk -v v="$version" '
             substr($0, 1, length("## [" v "]")) == "## [" v "]" { inside = 1; next }
             inside && (/^\[/ || substr($0, 1, 4) == "## [") { exit }
@@ -121,17 +98,107 @@ jobs:
             echo "CHANGELOG.md has no notes for $version: write the release notes before tagging." >&2
             exit 1
           fi
-      - name: Publish the release
+          gh release create "$tag" --verify-tag --draft --title "$tag" --notes-file notes.md
+
+  build:
+    needs: draft-release
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Signing, notarization and the disk image need macOS.
+          - { name: macOS, os: macos-latest, platform: "darwin/universal" }
+          # MyGo needs no cgo, so one Ubuntu runner builds both Windows
+          # targets and the other both Linux ones. NSIS makes the Windows
+          # installers, and osslsigncode signs them there.
+          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
+          - { name: Linux, os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
+    env:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install NSIS and osslsigncode
+        if: matrix.name == 'Windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode
+      - name: Import the certificate and the notary credentials
+        # Without the secrets the app is signed ad hoc and not notarized.
+        if: runner.os == 'macOS' && env.MACOS_CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain
+          xcrun notarytool store-credentials notary --keychain "$keychain" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -n 1)
+          if [ -z "$identity" ]; then
+            echo "The imported certificate holds no Developer ID Application identity." >&2
+            exit 1
+          fi
+          echo "NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Write the Windows certificate
+        if: matrix.name == 'Windows' && env.WINDOWS_CERTIFICATE != ''
+        run: |
+          echo "$WINDOWS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/code-signing.pfx"
+          echo "WINDOWS_CERTIFICATE_FILE=$RUNNER_TEMP/code-signing.pfx" >> "$GITHUB_ENV"
+      # -upload signs the update archives with MYGO_UPDATER_PRIVATE_KEY and
+      # puts them, their manifests and the installers in the draft release.
+      - name: Build and upload
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          # A re-run finds the draft of the earlier attempt.
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft \
-              --title "$tag" --notes-file notes.md
-          fi
-          # Upload everything before publishing, so the release is never
-          # visible half-full.
-          gh release upload "$tag" --clobber dist/*
-          gh release edit "$tag" --draft=false --notes-file notes.md
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: go tool mygo build -platform "${{ matrix.platform }}" -upload
+      - name: Build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: go tool mygo build -platform "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build/*/*.dmg
+            build/*/*Setup*.exe
+            build/*/*.deb
+            build/*/*.tar.gz
+            build/*/*.delta
+            build/*/update-*.json
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    # A rehearsal run builds without publishing.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
