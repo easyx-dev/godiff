@@ -48,6 +48,12 @@ func (w *window) commands() []command {
 		{title: locales.CmdOpenCommit(), hint: locales.CmdOpenCommitHint(), run: func() { w.openDialog(dialogCommit) }},
 		{title: locales.CmdOpenBranch(), hint: locales.CmdOpenBranchHint(), run: func() { w.openDialog(dialogBranch) }},
 		{title: locales.CmdOpenFolder(), keys: "⌘O", run: openFolder},
+		{title: locales.TabNew(), keys: "⌘T", run: openFolder},
+		{title: locales.TabClose(), keys: "⌘W", run: func() {
+			if w.frame != nil {
+				w.frame.closeCurrent()
+			}
+		}},
 		{title: locales.CmdShowChanges(), run: func() { w.tab, w.sidebarShown = 0, true }},
 		{title: locales.CmdShowHistory(), run: func() { w.tab, w.sidebarShown = 1, true }},
 		{title: locales.CmdShowFiles(), run: func() { w.tab, w.sidebarShown = 2, true }},

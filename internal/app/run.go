@@ -24,9 +24,9 @@ var (
 
 // noWindows reports whether no window is open.
 func noWindows() bool {
-	windowsMu.Lock()
-	n := len(windows)
-	windowsMu.Unlock()
+	framesMu.Lock()
+	n := len(frames)
+	framesMu.Unlock()
 	welcomeMu.Lock()
 	defer welcomeMu.Unlock()
 	return n == 0 && (welcomeWin == nil || welcomeWin.IsDestroyed())
@@ -68,14 +68,63 @@ func closeWelcome() {
 // names no repository.
 func open(req request, fromUser bool) {
 	if !fromUser {
-		// Started from Finder or the Dock: the repository of last time.
-		if recent := state.Recent(); len(recent) > 0 && openWindow(recent[0], source{}) == nil {
+		// Started from Finder or the Dock: the windows and tabs of last
+		// time, or the repository of last time.
+		if restoreWorkspace() {
+			return
+		}
+		if recent := state.Recent(); len(recent) > 0 && openProject(recent[0], source{}) == nil {
 			return
 		}
 	}
-	if err := openWindow(req.dir, req.src); err != nil {
+	if err := openProject(req.dir, req.src); err != nil {
 		showWelcome(err)
 	}
+}
+
+// restoreWorkspace opens the windows and their tabs of the last run, and
+// reports whether there were any.
+func restoreWorkspace() bool {
+	tabs, currents, active := state.Workspace()
+	if len(tabs) == 0 {
+		return false
+	}
+	used := make([]*frame, len(tabs))
+	opened := false
+	for i, roots := range tabs {
+		f := newFrame()
+		count := 0
+		for _, root := range roots {
+			if openProjectTo(f, root, source{}) != nil {
+				continue
+			}
+			opened = true
+			count++
+		}
+		if count == 0 {
+			f.win.Close()
+			continue
+		}
+		used[i] = f
+	}
+	if !opened {
+		return false
+	}
+	for i, f := range used {
+		if f == nil || i >= len(currents) {
+			continue
+		}
+		cur := currents[i]
+		if f.win == nil {
+			f.switchTab(cur)
+		} else {
+			f.win.Update(func() { f.switchTab(cur) })
+		}
+	}
+	if active >= 0 && active < len(used) && used[active] != nil {
+		used[active].show()
+	}
+	return true
 }
 
 // Main runs the application: a diff viewer window per repository, from the
@@ -121,6 +170,7 @@ func Main() {
 		go open(request{dir: path}, true)
 	})
 	state.Open() // before the menu, which lists the recent repositories
+	mygo.App.OnQuit(func() { state.Flush() })
 	applyTheme(cfg.Get())
 	mygo.App.SetMenu(buildMenu())
 	cfg.OnChange(func(s Settings) {

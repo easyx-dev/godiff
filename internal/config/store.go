@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -13,9 +14,13 @@ import (
 // Store keeps what the app remembers apart from the settings: the files
 // viewed in each repository, and the layout of the window.
 type Store struct {
-	mu   sync.Mutex
-	path string
-	data storeData
+	mu      sync.Mutex
+	writeMu sync.Mutex // serializes what writes the file
+	path    string
+	data    storeData
+	// saveTimer is the pending write of the workspace, which coalesces the
+	// changes that clicking through the tabs makes.
+	saveTimer *time.Timer
 }
 
 type storeData struct {
@@ -28,6 +33,11 @@ type storeData struct {
 	// Recent lists them, and the app opens the first when started without
 	// one, from the Dock.
 	Recent []string `json:"recent"`
+	// Tabs are the repositories of each window, by window, and TabCurrent
+	// the one shown in each: the app reopens them as it starts.
+	Tabs         [][]string `json:"tabs,omitempty"`
+	TabCurrent   []int      `json:"tabCurrent,omitempty"`
+	ActiveWindow int        `json:"activeWindow,omitempty"`
 	// LastRepository is the repository opened last, as kept before Recent.
 	LastRepository string `json:"lastRepository,omitempty"`
 }
@@ -140,11 +150,73 @@ func (s *Store) ClearRecent() {
 	s.Save()
 }
 
+// Workspace returns the repositories of each window, the one shown in each,
+// and the window with the focus.
+func (s *Store) Workspace() (tabs [][]string, currents []int, active int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tabs = make([][]string, len(s.data.Tabs))
+	for i, roots := range s.data.Tabs {
+		tabs[i] = slices.Clone(roots)
+	}
+	return tabs, slices.Clone(s.data.TabCurrent), s.data.ActiveWindow
+}
+
+// SetWorkspace remembers the repositories of each window, the one shown in
+// each, and the window with the focus. It writes the file once the changes
+// settle, as clicking through the tabs changes it often.
+func (s *Store) SetWorkspace(tabs [][]string, currents []int, active int) {
+	s.mu.Lock()
+	s.data.Tabs = make([][]string, len(tabs))
+	for i := range tabs {
+		s.data.Tabs[i] = slices.Clone(tabs[i])
+	}
+	s.data.TabCurrent = slices.Clone(currents)
+	s.data.ActiveWindow = active
+	s.mu.Unlock()
+	s.saveSoon()
+}
+
+// workspaceDelay is how long the changes of the workspace settle before
+// the file is written.
+const workspaceDelay = 250 * time.Millisecond
+
+// saveSoon writes the state once the changes settle, coalescing quick ones.
+func (s *Store) saveSoon() {
+	if s.path == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.saveTimer != nil {
+		s.saveTimer.Stop()
+	}
+	s.saveTimer = time.AfterFunc(workspaceDelay, func() {
+		s.mu.Lock()
+		s.saveTimer = nil
+		s.mu.Unlock()
+		s.Save()
+	})
+	s.mu.Unlock()
+}
+
+// Flush writes the state now, as the app quits.
+func (s *Store) Flush() {
+	s.mu.Lock()
+	if s.saveTimer != nil {
+		s.saveTimer.Stop()
+		s.saveTimer = nil
+	}
+	s.mu.Unlock()
+	s.Save()
+}
+
 // Save writes the state to its file.
 func (s *Store) Save() {
 	if s.path == "" {
 		return
 	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	data, err := json.Marshal(s.data)
 	s.mu.Unlock()

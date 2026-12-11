@@ -5,10 +5,15 @@ import (
 	"os"
 	"runtime/pprof"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
 )
+
+// captureOnce takes the capture of the launch, once, however many projects
+// open.
+var captureOnce sync.Once
 
 // captureIfAsked writes a PNG of the window to $GODIFF_CAPTURE once it has
 // loaded, then quits: for checking how the app looks from scripts.
@@ -17,38 +22,42 @@ func (w *window) captureIfAsked() {
 	if path == "" {
 		return
 	}
-	go func() {
-		time.Sleep(2500 * time.Millisecond)
-		// A load can take its time, as the files' contents are read.
-		w.waitFor(time.Minute, func() bool { return !w.loading })
-		if setup := os.Getenv("GODIFF_CAPTURE_SETUP"); setup != "" {
-			var prof *os.File
-			if path := os.Getenv("GODIFF_CPUPROFILE"); path != "" {
-				prof, _ = os.Create(path)
-				pprof.StartCPUProfile(prof)
-			}
-			// A commit resolves here, off the main thread, as a click on
-			// the history has it at hand.
-			if ref, ok := strings.CutPrefix(setup, "commit:"); ok {
-				if hash, err := w.repo.Resolve(ref); err == nil {
-					setup = "commit:" + hash
-				}
-			}
-			w.win.Update(func() { w.debugSetup(setup) })
-			time.Sleep(1200 * time.Millisecond)
-			if prof != nil {
-				pprof.StopCPUProfile()
-				prof.Close()
+	captureOnce.Do(func() {
+		go capture(w, path)
+	})
+}
+
+func capture(w *window, path string) {
+	time.Sleep(2500 * time.Millisecond)
+	// A load can take its time, as the files' contents are read.
+	w.waitFor(time.Minute, func() bool { return !w.loading })
+	if setup := os.Getenv("GODIFF_CAPTURE_SETUP"); setup != "" {
+		var prof *os.File
+		if path := os.Getenv("GODIFF_CPUPROFILE"); path != "" {
+			prof, _ = os.Create(path)
+			pprof.StartCPUProfile(prof)
+		}
+		// A commit resolves here, off the main thread, as a click on the
+		// history has it at hand.
+		if ref, ok := strings.CutPrefix(setup, "commit:"); ok {
+			if hash, err := w.repo.Resolve(ref); err == nil {
+				setup = "commit:" + hash
 			}
 		}
-		png, err := w.win.CapturePage()
-		if err != nil {
-			log.Println("capture:", err)
-		} else if err := os.WriteFile(path, png, 0o644); err != nil {
-			log.Println("capture:", err)
+		w.win.Update(func() { w.debugSetup(setup) })
+		time.Sleep(1200 * time.Millisecond)
+		if prof != nil {
+			pprof.StopCPUProfile()
+			prof.Close()
 		}
-		mygo.App.Quit()
-	}()
+	}
+	png, err := w.win.CapturePage()
+	if err != nil {
+		log.Println("capture:", err)
+	} else if err := os.WriteFile(path, png, 0o644); err != nil {
+		log.Println("capture:", err)
+	}
+	mygo.App.Quit()
 }
 
 // debugSetup puts the window in a state to capture.

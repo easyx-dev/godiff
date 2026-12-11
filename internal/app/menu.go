@@ -8,13 +8,14 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// focused returns the review window with the focus, nil for none.
+// focused returns the project shown in the frame of the window with the
+// focus, nil for none.
 func focused(win *mygo.Window) *window {
-	windowsMu.Lock()
-	defer windowsMu.Unlock()
-	for _, w := range windows {
-		if w.win == win {
-			return w
+	framesMu.Lock()
+	defer framesMu.Unlock()
+	for _, f := range frames {
+		if f.win == win {
+			return f.currentProject()
 		}
 	}
 	return nil
@@ -55,6 +56,7 @@ func buildMenu() *mygo.Menu {
 		}},
 		{Label: locales.MenuFile(), Submenu: []*mygo.MenuItem{
 			{Label: locales.FileOpenFolder(), Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { openFolder() }},
+			{Label: locales.TabNew(), Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) { openFolder() }},
 			{Label: locales.FileOpenRecent(), Submenu: recentMenuItems()},
 			{Label: locales.FileOpenCommit(), Accelerator: "CmdOrCtrl+Shift+C", Click: inWindow(func(w *window) { w.openDialog(dialogCommit) })},
 			{Label: locales.FileOpenBranch(), Click: inWindow(func(w *window) { w.openDialog(dialogBranch) })},
@@ -67,7 +69,12 @@ func buildMenu() *mygo.Menu {
 			mygo.Separator(),
 			{Label: locales.FileOpenInEditor(), Accelerator: "CmdOrCtrl+Shift+O", Click: inWindow(func(w *window) { w.openCurrent() })},
 			mygo.Separator(),
-			{Role: mygo.RoleClose},
+			{Label: locales.TabClose(), Accelerator: "CmdOrCtrl+W", Click: inWindow(func(w *window) { w.frame.closeCurrent() })},
+			{Label: locales.TabCloseWindow(), Accelerator: "CmdOrCtrl+Shift+W", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+				if win != nil {
+					win.Close()
+				}
+			}},
 		}},
 		{Label: locales.MenuEdit(), Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleUndo},
@@ -126,6 +133,9 @@ func buildMenu() *mygo.Menu {
 				{ID: "theme-light", Label: locales.ThemeLight(), Type: mygo.MenuItemRadio, Checked: s.Theme == "light", Click: setTheme("light")},
 				{ID: "theme-dark", Label: locales.ThemeDark(), Type: mygo.MenuItemRadio, Checked: s.Theme == "dark", Click: setTheme("dark")},
 			}},
+			mygo.Separator(),
+			{Label: locales.TabNext(), Accelerator: "Ctrl+Tab", Click: inWindow(func(w *window) { w.frame.cycleTab(1) })},
+			{Label: locales.TabPrevious(), Accelerator: "Ctrl+Shift+Tab", Click: inWindow(func(w *window) { w.frame.cycleTab(-1) })},
 			mygo.Separator(),
 			{Label: locales.ViewRefreshChanges(), Accelerator: "CmdOrCtrl+R", Click: inWindow(func(w *window) { w.refresh() })},
 			mygo.Separator(),
@@ -189,7 +199,7 @@ func openFolder() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		if err := openWindow(paths[0], source{kind: sourceWorkingTree}); err != nil {
+		if err := openProject(paths[0], source{kind: sourceWorkingTree}); err != nil {
 			mygo.Dialog.Error(locales.ErrOpenFolder(), errorText(err))
 			return
 		}
@@ -217,7 +227,7 @@ func recentMenuItems() []*mygo.MenuItem {
 
 // openRecent opens a repository of File → Open Recent.
 func openRecent(root string) {
-	if err := openWindow(root, source{kind: sourceWorkingTree}); err != nil {
+	if err := openProject(root, source{kind: sourceWorkingTree}); err != nil {
 		mygo.Dialog.Error(locales.ErrOpenRepository(abbreviateHome(root)), errorText(err))
 		return
 	}

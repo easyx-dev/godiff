@@ -79,9 +79,16 @@ func (w *window) view(c *ui.Context) {
 // debugFrames logs the views that take long to build.
 var debugFrames = os.Getenv("GODIFF_DEBUG") != ""
 
+// tabBarShown reports whether the frame draws the tab bar above the review.
+func (w *window) tabBarShown() bool {
+	return w.frame != nil && w.frame.tabBarNeeded()
+}
+
 // toolbar is the bar along the top of the review, which drags the window.
 func (w *window) toolbar(c *ui.Context, pal *palette) {
 	t := c.Theme()
+	// The traffic lights sit along the top, in the sidebar where it is on
+	// the left, or else in this bar.
 	bar := c.TitleBar()
 	sidebarRight := w.sidebarShown && w.settings.SidebarPosition == "right"
 	left := float32(14)
@@ -92,18 +99,24 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 	if !sidebarRight {
 		right += bar.Right
 	}
-	ui.Row(c).Height(titleBarHeight(c)).Padding(0, right, 0, left).Gap(8).Shrink(0).DragWindow().
+	ui.Row(c).Height(titleBarHeight(c)).AlignItems(ui.Center).Padding(0, right, 0, left).Gap(8).Shrink(0).DragWindow().
 		BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Background(pal.headerBg.Alpha(0.6)).Children(func() {
 		if !w.sidebarShown {
 			w.sidebarToggle(c)
 		}
-		// The repository: its name, and where it is.
-		ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Tooltip(w.repo.Root).Children(func() {
-			ui.Text(c, filepath.Base(w.repo.Root)).FontSize(uiSize(14)).SingleLine()
-			ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(uiSize(12)).TextColor(t.TextMuted).SingleLine()
-		})
-		if w.branch != "" {
-			chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip(locales.BranchTooltip(w.branch))
+		if w.tabBarShown() {
+			// The projects' tabs take the place of the repository's name,
+			// each with the branch it reviews.
+			w.frame.tabs(c)
+		} else {
+			// The repository: its name, where it is, and its branch.
+			ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Tooltip(w.repo.Root).Children(func() {
+				ui.Text(c, filepath.Base(w.repo.Root)).FontSize(uiSize(14)).SingleLine()
+				ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(uiSize(12)).TextColor(t.TextMuted).SingleLine()
+			})
+			if w.branch != "" {
+				chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip(locales.BranchTooltip(w.branch))
+			}
 		}
 		switch w.source.kind {
 		case sourceCommit:
@@ -389,6 +402,14 @@ func thinking(c *ui.Context) {
 
 // shortcuts handles the window's keys that the menus do not.
 func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
+	if w.frame != nil {
+		if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab) {
+			w.frame.cycleTab(-1)
+		}
+		if c.Shortcut(ui.Ctrl, ui.KeyTab) {
+			w.frame.cycleTab(1)
+		}
+	}
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 		w.paletteOpen = !w.paletteOpen
 		w.paletteRow = 0

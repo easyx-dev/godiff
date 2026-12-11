@@ -288,6 +288,8 @@ func countable(f *fileState) bool {
 func (w *window) sidebar(c *ui.Context) {
 	t := c.Theme()
 	pal := paletteFor(t)
+	// The top row of the window here: under the traffic lights on macOS
+	// when the sidebar is on the left, clear of them on the other side.
 	bar := c.TitleBar()
 	sidebarRight := w.settings.SidebarPosition == "right"
 	left, right := max(bar.Left+6, 10), float32(10)
@@ -295,10 +297,8 @@ func (w *window) sidebar(c *ui.Context) {
 		left, right = 10, max(bar.Right+6, 10)
 	}
 	ui.Column(c).Width(w.sidebarWidth).Shrink(0).Background(w.sidebarBg(t)).Children(func() {
-		// The title bar, under the window controls: the views of the
-		// sidebar and its toggle, centered on the window controls. They
-		// keep to the right, clear of the traffic lights, on macOS, and
-		// to the left elsewhere, where the window buttons are on the right.
+		// The views of the sidebar and its toggle: to the right on macOS,
+		// under the traffic lights' side, and to the left elsewhere.
 		mac := runtime.GOOS == "darwin"
 		ui.Row(c).Height(titleBarHeight(c)).Padding(0, right, 0, left).Gap(6).DragWindow().Children(func() {
 			if mac {

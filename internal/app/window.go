@@ -48,11 +48,16 @@ type session struct {
 	viewed map[string]string
 }
 
-// window is a window reviewing a repository.
+// window is the review of one project, shown as a tab of a frame.
 type window struct {
-	win    *mygo.Window
+	// win is the native window of the frame, shared with its other
+	// projects; nil in tests, which have no window.
+	win   *mygo.Window
+	frame *frame
+	// stop ends the watch of the work tree, closed as the project closes.
+	stop   chan struct{}
 	repo   *git.Repo
-	launch source // what the window was opened on
+	launch source // what the project was opened on
 	source source
 	// subRepos are the repositories of the submodules read, by path; a nil
 	// is a submodule that is not checked out.
@@ -76,7 +81,7 @@ type window struct {
 	// The sidebar.
 	sidebarShown bool
 	sidebarWidth float32
-	tab          int // 0 files, 1 history
+	tab          int // 0 changes, 1 history, 2 files
 	filter       string
 	filterFocus  bool
 	treeList     ui.ListState
@@ -192,82 +197,6 @@ type window struct {
 	settingsUIFont  string // the interface's font family, or fontSystem
 	settingsUISize  float64
 	settingsUIFonts []string
-}
-
-var (
-	windowsMu sync.Mutex
-	windows   []*window
-)
-
-// openWindow opens a window on the repository holding dir.
-func openWindow(dir string, src source) error {
-	repo, err := git.Open(dir)
-	if err != nil {
-		return err
-	}
-	if src.kind == sourceCommit {
-		hash, err := repo.Resolve(src.ref)
-		if err != nil {
-			return err
-		}
-		src.ref = hash
-	}
-	// A repository already open comes to the front.
-	windowsMu.Lock()
-	for _, w := range windows {
-		if w.repo.Root == repo.Root && w.launch == src {
-			windowsMu.Unlock()
-			w.win.Show()
-			w.win.Focus()
-			return nil
-		}
-	}
-	windowsMu.Unlock()
-
-	w := newWindow(repo, src)
-	w.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:          windowTitle(repo.Root, src),
-		Width:          1280,
-		Height:         860,
-		MinWidth:       720,
-		MinHeight:      420,
-		StateKey:       "main",
-		TitleBarStyle:  mygo.TitleBarHidden,
-		TitleBarHeight: 52,
-		// The traffic lights sit in the title bar along the top that the
-		// view draws, centered on it. No toolbar gives them their room: in
-		// full screen its empty band would come back with the menu bar and
-		// cover the bar.
-		TrafficLightPosition: &mygo.Point{X: 19, Y: 19},
-		Vibrancy:             mygo.VibrancySidebar,
-		Content:              ui.View(w.view),
-	})
-	setWindowIcon(w.win)
-	windowsMu.Lock()
-	windows = append(windows, w)
-	windowsMu.Unlock()
-	stop := make(chan struct{})
-	offSettings := cfg.OnChange(func(s Settings) { w.win.Update(func() { w.applySettings(s) }) })
-	w.win.OnClosed(func() {
-		close(stop)
-		offSettings()
-		windowsMu.Lock()
-		for i, o := range windows {
-			if o == w {
-				windows = append(windows[:i], windows[i+1:]...)
-				break
-			}
-		}
-		windowsMu.Unlock()
-	})
-	w.win.OnFocus(func() { go w.checkChanges(nil) })
-	go noteRecent(repo.Root)
-	w.load()
-	w.loadHistory()
-	w.loadFiles()
-	go w.watch(stop)
-	w.captureIfAsked()
-	return nil
 }
 
 // newWindow makes the state of a window reviewing a source of a

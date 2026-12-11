@@ -444,6 +444,16 @@ func (msgs Messages) RecentClearMenu() string {
 	return Catalog.Format(msgs.locale, "recentClearMenu", nil)
 }
 
+// NoRecent says "No Recent Repositories"
+// in the language the app shows.
+func NoRecent() string { return In(i18n.Locale()).NoRecent() }
+
+// NoRecent says "No Recent Repositories"
+// in the language of msgs.
+func (msgs Messages) NoRecent() string {
+	return Catalog.Format(msgs.locale, "noRecent", nil)
+}
+
 // OpenRepositoryTitle says "Open a Git Repository"
 // in the language the app shows.
 func OpenRepositoryTitle() string { return In(i18n.Locale()).OpenRepositoryTitle() }
@@ -1782,6 +1792,146 @@ func HistoryTab() string { return In(i18n.Locale()).HistoryTab() }
 // in the language of msgs.
 func (msgs Messages) HistoryTab() string {
 	return Catalog.Format(msgs.locale, "historyTab", nil)
+}
+
+// TabNew says "New Tab"
+// in the language the app shows.
+func TabNew() string { return In(i18n.Locale()).TabNew() }
+
+// TabNew says "New Tab"
+// in the language of msgs.
+func (msgs Messages) TabNew() string {
+	return Catalog.Format(msgs.locale, "tabNew", nil)
+}
+
+// TabNewTip says "Open a repository in a new tab (⌘T)"
+// in the language the app shows.
+func TabNewTip() string { return In(i18n.Locale()).TabNewTip() }
+
+// TabNewTip says "Open a repository in a new tab (⌘T)"
+// in the language of msgs.
+func (msgs Messages) TabNewTip() string {
+	return Catalog.Format(msgs.locale, "tabNewTip", nil)
+}
+
+// TabClose says "Close Tab"
+// in the language the app shows.
+func TabClose() string { return In(i18n.Locale()).TabClose() }
+
+// TabClose says "Close Tab"
+// in the language of msgs.
+func (msgs Messages) TabClose() string {
+	return Catalog.Format(msgs.locale, "tabClose", nil)
+}
+
+// TabCloseTip says "Close tab"
+// in the language the app shows.
+func TabCloseTip() string { return In(i18n.Locale()).TabCloseTip() }
+
+// TabCloseTip says "Close tab"
+// in the language of msgs.
+func (msgs Messages) TabCloseTip() string {
+	return Catalog.Format(msgs.locale, "tabCloseTip", nil)
+}
+
+// TabCloseWindow says "Close Window"
+// in the language the app shows.
+func TabCloseWindow() string { return In(i18n.Locale()).TabCloseWindow() }
+
+// TabCloseWindow says "Close Window"
+// in the language of msgs.
+func (msgs Messages) TabCloseWindow() string {
+	return Catalog.Format(msgs.locale, "tabCloseWindow", nil)
+}
+
+// TabCloseOthers says "Close Other Tabs"
+// in the language the app shows.
+func TabCloseOthers() string { return In(i18n.Locale()).TabCloseOthers() }
+
+// TabCloseOthers says "Close Other Tabs"
+// in the language of msgs.
+func (msgs Messages) TabCloseOthers() string {
+	return Catalog.Format(msgs.locale, "tabCloseOthers", nil)
+}
+
+// TabCloseLeft says "Close Tabs to the Left"
+// in the language the app shows.
+func TabCloseLeft() string { return In(i18n.Locale()).TabCloseLeft() }
+
+// TabCloseLeft says "Close Tabs to the Left"
+// in the language of msgs.
+func (msgs Messages) TabCloseLeft() string {
+	return Catalog.Format(msgs.locale, "tabCloseLeft", nil)
+}
+
+// TabCloseRight says "Close Tabs to the Right"
+// in the language the app shows.
+func TabCloseRight() string { return In(i18n.Locale()).TabCloseRight() }
+
+// TabCloseRight says "Close Tabs to the Right"
+// in the language of msgs.
+func (msgs Messages) TabCloseRight() string {
+	return Catalog.Format(msgs.locale, "tabCloseRight", nil)
+}
+
+// TabOpenAlone says "Open in New Window"
+// in the language the app shows.
+func TabOpenAlone() string { return In(i18n.Locale()).TabOpenAlone() }
+
+// TabOpenAlone says "Open in New Window"
+// in the language of msgs.
+func (msgs Messages) TabOpenAlone() string {
+	return Catalog.Format(msgs.locale, "tabOpenAlone", nil)
+}
+
+// TabCopyPath says "Copy Path"
+// in the language the app shows.
+func TabCopyPath() string { return In(i18n.Locale()).TabCopyPath() }
+
+// TabCopyPath says "Copy Path"
+// in the language of msgs.
+func (msgs Messages) TabCopyPath() string {
+	return Catalog.Format(msgs.locale, "tabCopyPath", nil)
+}
+
+// TabNext says "Next Tab"
+// in the language the app shows.
+func TabNext() string { return In(i18n.Locale()).TabNext() }
+
+// TabNext says "Next Tab"
+// in the language of msgs.
+func (msgs Messages) TabNext() string {
+	return Catalog.Format(msgs.locale, "tabNext", nil)
+}
+
+// TabPrevious says "Previous Tab"
+// in the language the app shows.
+func TabPrevious() string { return In(i18n.Locale()).TabPrevious() }
+
+// TabPrevious says "Previous Tab"
+// in the language of msgs.
+func (msgs Messages) TabPrevious() string {
+	return Catalog.Format(msgs.locale, "tabPrevious", nil)
+}
+
+// TabScrollStart says "Scroll Tabs to the Start"
+// in the language the app shows.
+func TabScrollStart() string { return In(i18n.Locale()).TabScrollStart() }
+
+// TabScrollStart says "Scroll Tabs to the Start"
+// in the language of msgs.
+func (msgs Messages) TabScrollStart() string {
+	return Catalog.Format(msgs.locale, "tabScrollStart", nil)
+}
+
+// TabScrollEnd says "Scroll Tabs to the End"
+// in the language the app shows.
+func TabScrollEnd() string { return In(i18n.Locale()).TabScrollEnd() }
+
+// TabScrollEnd says "Scroll Tabs to the End"
+// in the language of msgs.
+func (msgs Messages) TabScrollEnd() string {
+	return Catalog.Format(msgs.locale, "tabScrollEnd", nil)
 }
 
 // HideSidebar says "Hide sidebar (⌘⇧B)"
