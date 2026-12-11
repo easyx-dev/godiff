@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.4.0]
+
 ### 新增
 
 - 内容区顶栏新增项目标签页，顶栏左侧就是标签本身，每个标签单行显示项目名与分支：
@@ -88,7 +90,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.3.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/easyx-dev/godiff/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/easyx-dev/godiff/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/easyx-dev/godiff/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/easyx-dev/godiff/releases/tag/v0.1.0
