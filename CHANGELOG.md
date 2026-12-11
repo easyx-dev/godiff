@@ -6,6 +6,14 @@
 
 ## [未发布]
 
+## [0.6.0]
+
+### 新增
+
+- diff 的文件标题与代码行、变更树与文件树的文件行、项目标签页的右键菜单新增
+  「在访达中显示」：在系统文件管理器（macOS 的访达、Windows 的资源管理器、
+  Linux 的文件管理器）中显示该文件、目录或仓库。
+
 ## [0.5.0]
 
 ### 新增
@@ -104,7 +112,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.5.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/easyx-dev/godiff/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/easyx-dev/godiff/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/easyx-dev/godiff/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/easyx-dev/godiff/compare/v0.2.0...v0.3.0
