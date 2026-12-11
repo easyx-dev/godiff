@@ -2186,6 +2186,36 @@ func (msgs Messages) OpenInEditor() string {
 	return Catalog.Format(msgs.locale, "openInEditor", nil)
 }
 
+// RevealInFinder says "Reveal in Finder"
+// in the language the app shows.
+func RevealInFinder() string { return In(i18n.Locale()).RevealInFinder() }
+
+// RevealInFinder says "Reveal in Finder"
+// in the language of msgs.
+func (msgs Messages) RevealInFinder() string {
+	return Catalog.Format(msgs.locale, "revealInFinder", nil)
+}
+
+// RevealInExplorer says "Show in Explorer"
+// in the language the app shows.
+func RevealInExplorer() string { return In(i18n.Locale()).RevealInExplorer() }
+
+// RevealInExplorer says "Show in Explorer"
+// in the language of msgs.
+func (msgs Messages) RevealInExplorer() string {
+	return Catalog.Format(msgs.locale, "revealInExplorer", nil)
+}
+
+// RevealInFileManager says "Show in File Manager"
+// in the language the app shows.
+func RevealInFileManager() string { return In(i18n.Locale()).RevealInFileManager() }
+
+// RevealInFileManager says "Show in File Manager"
+// in the language of msgs.
+func (msgs Messages) RevealInFileManager() string {
+	return Catalog.Format(msgs.locale, "revealInFileManager", nil)
+}
+
 // CopyPath says "Copy Path"
 // in the language the app shows.
 func CopyPath() string { return In(i18n.Locale()).CopyPath() }

@@ -63,7 +63,7 @@ func TestProjectTabs(t *testing.T) {
 	if err := tt.RightClick(two); err != nil {
 		t.Fatal(err)
 	}
-	if menu := tt.Menu(); !slices.Contains(menu, locales.TabCopyPath()) {
+	if menu := tt.Menu(); !slices.Contains(menu, locales.TabCopyPath()) || !slices.Contains(menu, fileManagerLabel()) {
 		t.Fatalf("menu %q", menu)
 	}
 	if err := tt.ChooseMenuItem(locales.TabCopyPath()); err != nil {

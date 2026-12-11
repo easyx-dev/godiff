@@ -1253,6 +1253,24 @@ func (w *window) openInEditor(path string, line int) {
 	}()
 }
 
+// fileManagerLabel names the system's file manager in the action that
+// shows a path in it: Finder, Explorer or another.
+func fileManagerLabel() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return locales.RevealInFinder()
+	case "windows":
+		return locales.RevealInExplorer()
+	}
+	return locales.RevealInFileManager()
+}
+
+// revealInFileManager shows a path, file or directory, in the system's
+// file manager.
+func revealInFileManager(path string) {
+	mygo.Shell.ShowItemInFolder(path)
+}
+
 // abbreviateHome writes the home directory as ~.
 func abbreviateHome(p string) string {
 	home, err := os.UserHomeDir()

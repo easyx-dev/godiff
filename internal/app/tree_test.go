@@ -21,7 +21,7 @@ func TestChangesTreeCopyPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	menu := tt.Menu()
-	if !slices.Contains(menu, locales.CopyRelativePath()) || !slices.Contains(menu, locales.CopyAbsolutePath()) {
+	if !slices.Contains(menu, fileManagerLabel()) || !slices.Contains(menu, locales.CopyRelativePath()) || !slices.Contains(menu, locales.CopyAbsolutePath()) {
 		t.Fatalf("menu %q", menu)
 	}
 	if err := tt.ChooseMenuItem(locales.CopyRelativePath()); err != nil {

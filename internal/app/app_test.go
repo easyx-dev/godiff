@@ -693,8 +693,8 @@ func TestDiffLineCopiesPathWithLine(t *testing.T) {
 	// The code's text has a menu of its own, so the row's opens clear of it.
 	tt.RightClickAt(box.X+box.W+8, box.Y+box.H/2)
 	menu := tt.Menu()
-	if !slices.Contains(menu, locales.CopyPathWithLine()) {
-		t.Fatalf("menu %q, want the path with its line", menu)
+	if !slices.Contains(menu, locales.CopyPathWithLine()) || !slices.Contains(menu, fileManagerLabel()) {
+		t.Fatalf("menu %q, want the path with its line and the file manager", menu)
 	}
 	if slices.Contains(menu, locales.CopyPath()) {
 		t.Errorf("menu %q copies the path alone too", menu)

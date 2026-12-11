@@ -230,8 +230,12 @@ func (w *window) fileHeader(c *ui.Context, pal *palette, idx int, f *fileState, 
 		h.Border(1, t.Accent.Alpha(0.6))
 	}
 	h.ContextMenu(func(m *ui.Menu) {
+		abs, err := w.repo.AbsPath(f.Path)
 		if m.Item(locales.OpenInEditor()).Disabled(f.Status == diff.Deleted).Chosen() {
 			w.openInEditor(f.Path, firstLine(f))
+		}
+		if m.Item(fileManagerLabel()).Disabled(err != nil || f.Status == diff.Deleted).Chosen() {
+			revealInFileManager(abs)
 		}
 		if m.Item(locales.CopyPath()).Chosen() {
 			c.WriteClipboard(f.Path)
@@ -586,6 +590,10 @@ func (w *window) lineCell(c *ui.Context, pal *palette, f *fileState, r *row, s l
 		}
 		if m.Item(locales.OpenInEditor()).Disabled(f.Status == diff.Deleted).Chosen() {
 			w.openInEditor(f.Path, line)
+		}
+		abs, err := w.repo.AbsPath(f.Path)
+		if m.Item(fileManagerLabel()).Disabled(err != nil || f.Status == diff.Deleted).Chosen() {
+			revealInFileManager(abs)
 		}
 		if m.Item(locales.CopyPathWithLine()).Chosen() {
 			c.WriteClipboard(fmt.Sprintf("%s:%d", f.Path, s.num))

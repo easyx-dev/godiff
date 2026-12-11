@@ -230,6 +230,9 @@
 
   "copyLine": "复制该行",
   "openInEditor": "在编辑器中打开",
+  "revealInFinder": "在访达中显示",
+  "revealInExplorer": "在资源管理器中显示",
+  "revealInFileManager": "在文件管理器中显示",
   "copyPath": "复制路径",
   "copyRelativePath": "复制相对路径",
   "copyAbsolutePath": "复制绝对路径",

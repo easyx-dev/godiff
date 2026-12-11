@@ -148,18 +148,23 @@ func (w *window) tree(c *ui.Context, v *treeView) {
 	}
 }
 
-// treePathMenu fills a tree row's menu with the ways to copy its path:
-// the path relative to the repository's root, and the absolute one.
+// treePathMenu fills a tree row's menu with the ways to show its path:
+// in the file manager, and copied, relative to the repository's root or
+// absolute.
 func (w *window) treePathMenu(c *ui.Context, m *ui.Menu, path string) {
 	if path == "" {
 		return
 	}
+	abs, err := w.repo.AbsPath(path)
+	if m.Item(fileManagerLabel()).Disabled(err != nil).Chosen() {
+		revealInFileManager(abs)
+	}
+	m.Separator()
 	toast := func() { c.Toast(locales.CopiedFile(filepath.Base(path))) }
 	if m.Item(locales.CopyRelativePath()).Chosen() {
 		c.WriteClipboard(path)
 		toast()
 	}
-	abs, err := w.repo.AbsPath(path)
 	if m.Item(locales.CopyAbsolutePath()).Disabled(err != nil).Chosen() {
 		c.WriteClipboard(abs)
 		toast()

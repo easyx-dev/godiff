@@ -691,6 +691,9 @@ func (f *frame) tabMenu(c *ui.Context, m *ui.Menu, i int) {
 	if m.Item(locales.TabOpenAlone()).Chosen() {
 		f.moveToNewFrame(i)
 	}
+	if m.Item(fileManagerLabel()).Disabled(root == "").Chosen() {
+		revealInFileManager(root)
+	}
 	if m.Item(locales.TabCopyPath()).Chosen() {
 		c.WriteClipboard(root)
 	}

@@ -230,6 +230,9 @@
 
   "copyLine": "Copy Line",
   "openInEditor": "Open in Editor",
+  "revealInFinder": "Reveal in Finder",
+  "revealInExplorer": "Show in Explorer",
+  "revealInFileManager": "Show in File Manager",
   "copyPath": "Copy Path",
   "copyRelativePath": "Copy Relative Path",
   "copyAbsolutePath": "Copy Absolute Path",
