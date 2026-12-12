@@ -5,6 +5,8 @@
   "appSettings": "Settings…",
   "appConfigFile": "Open Config File…",
   "appInstallCLI": "Install Command Line Tool…",
+  "menuCheckForUpdates": "Check for Updates…",
+  "menuUpdateAvailable": "Update Available…",
 
   "menuFile": "File",
   "menuEdit": "Edit",

@@ -5,6 +5,8 @@
   "appSettings": "设置…",
   "appConfigFile": "打开配置文件…",
   "appInstallCLI": "安装命令行工具…",
+  "menuCheckForUpdates": "检查更新…",
+  "menuUpdateAvailable": "有可用更新…",
 
   "menuFile": "文件",
   "menuEdit": "编辑",

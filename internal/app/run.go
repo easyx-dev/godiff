@@ -12,6 +12,7 @@ import (
 
 	"github.com/easyx-dev/godiff/internal/cli"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 )
@@ -177,6 +178,8 @@ func Main() {
 	mygo.App.OnQuit(func() { state.Flush() })
 	applyTheme(cfg.Get())
 	mygo.App.SetMenu(buildMenu())
+	// The menu names the available version once a check finds one.
+	updater.OnChange(func() { mygo.App.SetMenu(buildMenu()) })
 	cfg.OnChange(func(s Settings) {
 		mygo.RunOnMain(func() {
 			syncMenu(s)

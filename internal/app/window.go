@@ -886,7 +886,7 @@ const maxImage = 32 << 20
 // isImage reports whether a path is of a picture the app shows.
 func isImage(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico":
+	case ".png", ".apng", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico":
 		return true
 	}
 	return false

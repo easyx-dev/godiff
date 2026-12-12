@@ -65,6 +65,9 @@ type browseState struct {
 	busy      bool
 	fileGen   int
 	image     *ui.Bitmap
+	video     *ui.VideoPlayer
+	imageW    int
+	imageH    int
 	editor    *uieditor.State
 	editorKey string
 	markdown  md.Options
@@ -111,6 +114,41 @@ func viewKindOf(path string) fileView {
 // previewable reports whether a kind has a preview, rather than its source
 // alone.
 func (k fileView) previewable() bool { return k != viewText }
+
+// maxImageSide is the longest side of a picture the viewer decodes to:
+// larger pictures are scaled down as they load, which keeps memory bounded.
+const maxImageSide = 2048
+
+// loadPicture makes the picture of a file: an animated GIF or PNG plays as
+// a video, any other picture decodes to a bitmap scaled to maxImageSide,
+// and both report the size they show.
+func loadPicture(data []byte, path string) (*ui.Bitmap, *ui.VideoPlayer, int, int) {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".gif" {
+		if d, err := ui.NewGIFDecoder(data); err == nil {
+			if p, err := ui.NewVideoPlayer(d); err == nil {
+				p.SetLoop(true)
+				w, h := p.Size()
+				return nil, p, w, h
+			}
+		}
+	}
+	if ext == ".apng" || (ext == ".png" && bytes.Contains(data, []byte("acTL"))) {
+		if d, err := ui.NewAPNGDecoder(data); err == nil {
+			if p, err := ui.NewVideoPlayer(d); err == nil {
+				p.SetLoop(true)
+				w, h := p.Size()
+				return nil, p, w, h
+			}
+		}
+	}
+	bmp, err := ui.DecodeBitmapScaled(data, maxImageSide)
+	if err != nil {
+		return nil, nil, 0, 0
+	}
+	w, h := ui.ImageSize(bmp)
+	return bmp, nil, int(w), int(h)
+}
 
 // filtering reports whether the tree shows the filter's files rather than
 // the work tree's directories.
@@ -550,7 +588,11 @@ func (w *window) openFile(path string) {
 	}
 	b.filePath = path
 	b.abs, _ = w.repo.AbsPath(path)
-	b.data, b.image, b.editor, b.editorKey = nil, nil, nil, ""
+	if b.video != nil {
+		b.video.Close()
+	}
+	b.data, b.image, b.video, b.editor, b.editorKey = nil, nil, nil, nil, ""
+	b.imageW, b.imageH = 0, 0
 	b.wvPath, b.markdown = "", md.Options{}
 	b.binary, b.tooBig, b.missing, b.fileErr = false, false, false, nil
 	b.busy = true
@@ -575,7 +617,7 @@ func (w *window) openFile(path string) {
 			case tooLarge:
 				b.tooBig = true
 			case kind == viewImage:
-				b.image, _ = ui.DecodeBitmap(data)
+				b.image, b.video, b.imageW, b.imageH = loadPicture(data, path)
 			case diff.IsBinary(data):
 				b.binary, b.data = true, data
 			default:
@@ -624,11 +666,16 @@ func (w *window) reloadFile() {
 			b.fileErr = err
 			b.tooBig = tooLarge
 			b.busy = false
+			if b.video != nil {
+				b.video.Close()
+				b.video = nil
+			}
+			b.image = nil
 			switch {
 			case err != nil || tooLarge:
 				b.data = nil
 			case kind == viewImage:
-				b.image, _ = ui.DecodeBitmap(data)
+				b.image, b.video, b.imageW, b.imageH = loadPicture(data, path)
 			case diff.IsBinary(data):
 				b.binary, b.data = true, data
 			default:

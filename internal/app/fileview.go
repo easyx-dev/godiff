@@ -61,6 +61,10 @@ func (w *window) fileViewHeader(c *ui.Context, pal *palette) {
 			ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(letter).
 				Padding(1, 5).Radius(4).Background(pal.pill).Shrink(0).Tooltip(f.Status.Label())
 		}
+		if viewKindOf(b.filePath) == viewImage && b.imageW > 0 {
+			ui.Text(c, fmt.Sprintf("%d × %d", b.imageW, b.imageH)).Font(w.codeFont()).
+				FontSize(uiSize(12)).TextColor(t.TextMuted).Shrink(0)
+		}
 		ui.Spacer(c)
 		if viewKindOf(b.filePath).toggle() {
 			w.fileModeControl(c, pal)
@@ -184,15 +188,19 @@ func (w *window) markdownTheme(c *ui.Context, pal *palette) *md.Theme {
 }
 
 // fileImageView shows a picture fit in the area, over a checkerboard for
-// its transparency.
+// its transparency. An animated one plays.
 func (w *window) fileImageView(c *ui.Context, pal *palette) {
 	b := &w.browse
-	if b.image == nil {
+	if b.video == nil && b.image == nil {
 		w.fileViewNote(c, locales.NoteNoPreview(), nil)
 		return
 	}
 	ui.Column(c).Grow(1).Padding(20).Children(func() {
 		ui.Box(c).Grow(1).Clip().Radius(6).Stripes(colChecker, 8, 8, 45).Children(func() {
+			if b.video != nil {
+				ui.Video(c, b.video).Fill().Fit(ui.Cover)
+				return
+			}
 			ui.Image(c, b.image).Fill()
 		})
 	})
@@ -225,7 +233,10 @@ func (w *window) ensureWebView() *mygo.WebView {
 	if b.wv != nil || w.win == nil || !mygo.WebViewAvailable() {
 		return b.wv
 	}
-	wv, err := w.win.NewWebView(mygo.WebViewOptions{BackgroundColor: "light-dark(#ffffff, #1c1c1c)"})
+	wv, err := w.win.NewWebView(mygo.WebViewOptions{
+		BackgroundColor:   "light-dark(#ffffff, #1c1c1c)",
+		ScrollToContainer: true,
+	})
 	if err != nil {
 		return nil
 	}

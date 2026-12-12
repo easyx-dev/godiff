@@ -37,8 +37,8 @@ func (w *window) commands() []command {
 		whitespace = locales.CmdHideWhitespace()
 	}
 	return []command{
-		{title: locales.CmdFocusFilter(), keys: "⌘P", run: w.focusFilter},
-		{title: locales.EditFindInDiffs(), keys: "⌘F", run: func() {
+		{title: locales.CmdFocusFilter(), keys: ui.ShortcutText(ui.Cmd, ui.KeyP), run: w.focusFilter},
+		{title: locales.EditFindInDiffs(), keys: ui.ShortcutText(ui.Cmd, ui.KeyF), run: func() {
 			if w.tab == 2 {
 				w.fileFind()
 				return
@@ -47,9 +47,9 @@ func (w *window) commands() []command {
 		}},
 		{title: locales.CmdOpenCommit(), hint: locales.CmdOpenCommitHint(), run: func() { w.openDialog(dialogCommit) }},
 		{title: locales.CmdOpenBranch(), hint: locales.CmdOpenBranchHint(), run: func() { w.openDialog(dialogBranch) }},
-		{title: locales.CmdOpenFolder(), keys: "⌘O", run: openFolder},
-		{title: locales.TabNew(), keys: "⌘T", run: openFolder},
-		{title: locales.TabClose(), keys: "⌘W", run: func() {
+		{title: locales.CmdOpenFolder(), keys: ui.ShortcutText(ui.Cmd, ui.KeyO), run: openFolder},
+		{title: locales.TabNew(), keys: ui.ShortcutText(ui.Cmd, ui.KeyT), run: openFolder},
+		{title: locales.TabClose(), keys: ui.ShortcutText(ui.Cmd, ui.KeyW), run: func() {
 			if w.frame != nil {
 				w.frame.closeCurrent()
 			}
@@ -71,21 +71,21 @@ func (w *window) commands() []command {
 				w.setViewed(f, !w.isViewed(f))
 			}
 		}},
-		{title: locales.FileOpenInEditor(), hint: selected, keys: "⌘⇧O", run: w.openCurrent},
-		{title: locales.ViewToggleSidebar(), keys: "⌘⇧B", run: w.toggleSidebar},
+		{title: locales.FileOpenInEditor(), hint: selected, keys: ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyO), run: w.openCurrent},
+		{title: locales.ViewToggleSidebar(), keys: ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyB), run: w.toggleSidebar},
 		{title: locales.DiffCollapseAll(), run: func() { w.setAllCollapsed(true) }},
 		{title: locales.DiffExpandAll(), run: func() { w.setAllCollapsed(false) }},
 		{title: locales.CmdToggleLayout(), hint: layout, run: toggleLayout},
-		{title: locales.CmdToggleWordWrap(), hint: wrap, keys: "⌥Z", run: toggleWrap},
+		{title: locales.CmdToggleWordWrap(), hint: wrap, keys: ui.ShortcutText(ui.Alt, ui.KeyZ), run: toggleWrap},
 		{title: locales.CmdToggleWhitespace(), hint: whitespace, run: func() {
 			cfg.Update(func(s *Settings) { s.ShowWhitespace = !s.ShowWhitespace })
 		}},
 		{title: locales.CmdIncreaseFont(), keys: "⌘+", run: func() { changeFontSize(1) }},
 		{title: locales.CmdDecreaseFont(), keys: "⌘-", run: func() { changeFontSize(-1) }},
-		{title: locales.CmdResetFont(), keys: "⌘0", run: func() { changeFontSize(0) }},
-		{title: locales.AppSettings(), keys: "⌘,", run: w.openSettings},
+		{title: locales.CmdResetFont(), keys: ui.ShortcutText(ui.Cmd, ui.Key0), run: func() { changeFontSize(0) }},
+		{title: locales.AppSettings(), keys: ui.ShortcutText(ui.Cmd, ui.KeyComma), run: w.openSettings},
 		{title: locales.CmdOpenConfig(), run: openConfig},
-		{title: locales.ViewRefreshChanges(), keys: "⌘R", run: w.refresh},
+		{title: locales.ViewRefreshChanges(), keys: ui.ShortcutText(ui.Cmd, ui.KeyR), run: w.refresh},
 		{title: locales.MenuKeyboardShortcuts(), keys: "⇧?", run: func() { w.help = true }},
 	}
 }

@@ -33,6 +33,19 @@ func inWindow(fn func(w *window)) func(*mygo.MenuItem, *mygo.Window) {
 
 var appMenu *mygo.Menu
 
+// updateMenuItem is App → Check for Updates, naming the version a check
+// found when one is available.
+func updateMenuItem() *mygo.MenuItem {
+	label := locales.MenuCheckForUpdates()
+	if v := updater.AvailableVersion(); v != "" {
+		label = locales.MenuUpdateAvailable() + " " + v
+	}
+	return &mygo.MenuItem{
+		Label: label,
+		Click: func(*mygo.MenuItem, *mygo.Window) { updater.CheckForUpdates() },
+	}
+}
+
 // buildMenu makes the menu bar.
 func buildMenu() *mygo.Menu {
 	s := cfg.Get()
@@ -42,7 +55,7 @@ func buildMenu() *mygo.Menu {
 	appMenu = mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
 			{Label: locales.AboutTitle(), Click: func(*mygo.MenuItem, *mygo.Window) { showAbout() }},
-			updater.MenuItem(),
+			updateMenuItem(),
 			mygo.Separator(),
 			{Label: locales.AppSettings(), Accelerator: "CmdOrCtrl+,", Click: inWindow(func(w *window) { w.openSettings() })},
 			{Label: locales.AppConfigFile(), Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},

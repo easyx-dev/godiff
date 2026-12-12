@@ -445,6 +445,12 @@ func stopProject(p *window) {
 		close(p.stop)
 		p.stop = nil
 	}
+	// The viewer's video decodes on a goroutine of its own, which stops
+	// with its player.
+	if p.browse.video != nil {
+		p.browse.video.Close()
+		p.browse.video = nil
+	}
 }
 
 func closeProjects(ps []*window) {

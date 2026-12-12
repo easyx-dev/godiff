@@ -74,6 +74,26 @@ func (msgs Messages) AppInstallCLI() string {
 	return Catalog.Format(msgs.locale, "appInstallCLI", nil)
 }
 
+// MenuCheckForUpdates says "Check for Updates…"
+// in the language the app shows.
+func MenuCheckForUpdates() string { return In(i18n.Locale()).MenuCheckForUpdates() }
+
+// MenuCheckForUpdates says "Check for Updates…"
+// in the language of msgs.
+func (msgs Messages) MenuCheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "menuCheckForUpdates", nil)
+}
+
+// MenuUpdateAvailable says "Update Available…"
+// in the language the app shows.
+func MenuUpdateAvailable() string { return In(i18n.Locale()).MenuUpdateAvailable() }
+
+// MenuUpdateAvailable says "Update Available…"
+// in the language of msgs.
+func (msgs Messages) MenuUpdateAvailable() string {
+	return Catalog.Format(msgs.locale, "menuUpdateAvailable", nil)
+}
+
 // MenuFile says "File"
 // in the language the app shows.
 func MenuFile() string { return In(i18n.Locale()).MenuFile() }
