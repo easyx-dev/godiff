@@ -156,9 +156,8 @@ func TestProjectTabsScroll(t *testing.T) {
 	if err := tt.Click(locales.TabScrollEnd()); err != nil {
 		t.Fatal(err)
 	}
-	for range 3 {
-		tt.Frame()
-	}
+	// The Tester's clock stands still: advance it past the tabs' glide.
+	tt.Advance(50 * time.Millisecond)
 	if f.tabScroll.X <= 0 {
 		t.Fatalf("the button did not scroll the tabs: X %v", f.tabScroll.X)
 	}

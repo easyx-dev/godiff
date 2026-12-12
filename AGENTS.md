@@ -138,7 +138,10 @@ MyGo 是本项目唯一的 UI 依赖，`internal/app`、`internal/cli` 等大量
 
 - `github.com/egoist/mygo` 依赖（`go.mod` 的 `tool` 与 `require`、`go.sum`、
   各处 import、`.agents/skills/mygo-maintenance/`）：这是本项目的框架依赖，
-  不是可改名或替换的东西。
+  不是可改名或替换的东西。升级版本要单独一次提交，并跑完 `go build ./...`、
+  `go test ./...`、`go tool mygo vet .`、`go tool mygo generate` 与
+  `go tool mygo i18n check`；mygo 的版本要求会抬高 `go.mod` 的 `go` 指令
+  （当前版本要求 Go 1.27.3 以上），CI 会按 `go-version-file: go.mod` 跟随。
 - `internal/fileicon/LICENSE`、`internal/fileicon/data.go` 与
   `tools/genfileicons/main.go` 里的版权头：文件图标来自 @pierre/trees，版权归
   Pierre Computer Company（Apache-2.0），必须保留。
