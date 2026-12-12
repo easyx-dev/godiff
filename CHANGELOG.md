@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.7.0]
+
 ### 新增
 
 - Files 查看器的图片预览会播放动图（GIF 与 APNG），顶栏显示图片尺寸，较大的
@@ -125,7 +127,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.6.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/easyx-dev/godiff/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/easyx-dev/godiff/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/easyx-dev/godiff/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/easyx-dev/godiff/compare/v0.3.0...v0.4.0
