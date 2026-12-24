@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.8.0]
+
 ### 新增
 
 - 应用菜单新增「关联文件默认打开方式…」（macOS）：列出 Markdown、纯文本、
@@ -135,7 +137,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.7.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/easyx-dev/godiff/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/easyx-dev/godiff/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/easyx-dev/godiff/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/easyx-dev/godiff/compare/v0.4.0...v0.5.0
