@@ -11,8 +11,17 @@ import (
 	"github.com/easyx-dev/godiff/internal/git"
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// frameTab is a tab of the frame, as it shows.
+type frameTab struct {
+	root   string
+	name   string
+	branch string
+	active bool
+}
 
 // frame is a native window holding the projects shown as tabs.
 type frame struct {
@@ -23,13 +32,20 @@ type frame struct {
 	// solo is set for a window opened on one project alone, which needs no
 	// tab bar until another project joins it.
 	solo bool
-	// tabScroll keeps where the tabs are scrolled to.
-	tabScroll ui.ScrollState
-	// revealTab asks the next frame to scroll the tab shown into view.
+	// revealTab asks the next tab built to scroll the tab shown into view.
 	revealTab bool
-	// scrollButtonShown is whether the jump button was drawn last frame,
-	// which takes room from the tabs.
-	scrollButtonShown bool
+
+	// The signals the views follow.
+	projectsV []*window
+	tabsV     *ui.Signal[[]frameTab]
+	currentV  *ui.Signal[int]
+	tabScroll *ui.ScrollState
+	overflowV *ui.Signal[bool]
+	focusedV  *ui.Signal[bool]
+	soloV     *ui.Signal[bool]
+	// tabEls are the tabs made, by root, to bring the one shown into
+	// view when it is chosen again.
+	tabEls map[string]ui.Element
 }
 
 var (
@@ -44,8 +60,29 @@ var (
 )
 
 // newFrame makes a window for projects.
+// init makes the signals of a frame.
+func (f *frame) init() {
+	f.tabsV = ui.NewSignalFunc([]frameTab(nil), nil)
+	f.currentV = ui.NewSignal(-1)
+	f.tabScroll = ui.NewScrollState()
+	f.overflowV = ui.NewSignal(false)
+	f.focusedV = ui.NewSignal(false)
+	f.soloV = ui.NewSignal(false)
+	f.tabEls = map[string]ui.Element{}
+}
+
+// setSolo opens or closes the tab bar of a window opened on one project
+// alone.
+func (f *frame) setSolo(solo bool) {
+	f.mu.Lock()
+	f.solo = solo
+	f.mu.Unlock()
+	f.soloV.Set(solo)
+}
+
 func newFrame() *frame {
 	f := &frame{}
+	f.init()
 	framesMu.Lock()
 	first := len(frames) == 0
 	frames = append(frames, f)
@@ -221,6 +258,46 @@ func (f *frame) open(repo *git.Repo, src source) *window {
 	return p
 }
 
+// publishTabs gives the tabs of the frame to the view: the main thread's
+// only.
+func (f *frame) publishTabs() {
+	f.mu.Lock()
+	tabs := make([]frameTab, 0, len(f.projects))
+	projects := append([]*window(nil), f.projects...)
+	cur := f.current
+	for i, p := range f.projects {
+		tabs = append(tabs, frameTab{root: p.repo.Root, name: filepath.Base(p.repo.Root), branch: p.branch, active: i == cur})
+	}
+	f.mu.Unlock()
+	if f.tabsV == nil {
+		return
+	}
+	f.tabsV.Set(tabs)
+	f.currentV.Set(cur)
+	f.revealChosenTab()
+	_ = projects
+}
+
+// revealChosenTab brings the tab shown into view, once the frame shows it.
+func (f *frame) revealChosenTab() {
+	if !f.revealTab || f.currentV == nil {
+		return
+	}
+	cur := f.currentV.Peek()
+	f.mu.Lock()
+	var root string
+	if cur >= 0 && cur < len(f.projects) {
+		root = f.projects[cur].repo.Root
+	}
+	f.mu.Unlock()
+	el, ok := f.tabEls[root]
+	if !ok {
+		return // made with the next frame, which brings it into view
+	}
+	f.revealTab = false
+	el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+}
+
 // indexOf returns where the frame shows p, -1 when it does not.
 func (f *frame) indexOf(p *window) int {
 	f.mu.Lock()
@@ -233,16 +310,34 @@ func (f *frame) indexOf(p *window) int {
 	return -1
 }
 
+// indexOfRoot returns where the frame shows the project of a root, -1 when
+// it does not.
+func (f *frame) indexOfRoot(root string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, q := range f.projects {
+		if q.repo.Root == root {
+			return i
+		}
+	}
+	return -1
+}
+
 // focusTab makes p the tab of the frame shown.
 func (f *frame) focusTab(p *window) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	found := false
 	for i, q := range f.projects {
 		if q == p {
 			f.current = i
 			f.revealTab = true
-			return
+			found = true
+			break
 		}
+	}
+	f.mu.Unlock()
+	if found {
+		f.publishTabs()
 	}
 }
 
@@ -259,10 +354,26 @@ func (f *frame) show() {
 }
 
 // view draws the project shown, the tab bar above it.
-func (f *frame) view(c *ui.Context) {
-	if p := f.currentProject(); p != nil {
-		p.view(c)
-	}
+func (f *frame) view() {
+	ui.DynamicOn(func() *window {
+		cur := f.currentV.Get()
+		ps := f.projectsSnapshot()
+		if cur < 0 || cur >= len(ps) {
+			return nil
+		}
+		return ps[cur]
+	}, func(p *window) {
+		if p != nil {
+			p.view()
+		}
+	})
+}
+
+// projectsSnapshot returns the projects of the frame.
+func (f *frame) projectsSnapshot() []*window {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]*window(nil), f.projects...)
 }
 
 // currentProject returns the project shown, nil for an empty frame.
@@ -283,15 +394,14 @@ func (f *frame) currentProjectLocked() *window {
 // opened alone needs none, until another project joins it.
 func (f *frame) tabBarNeeded() bool {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	return !f.solo || len(f.projects) > 1
+	ok := !f.solo || len(f.projects) > 1
+	f.mu.Unlock()
+	return ok
 }
 
 // applySettings takes settings changed in the file or the menus.
 func (f *frame) applySettings(s Settings) {
-	f.mu.Lock()
-	ps := append([]*window(nil), f.projects...)
-	f.mu.Unlock()
+	ps := f.projectsSnapshot()
 	for _, p := range ps {
 		p.applySettings(s)
 	}
@@ -330,6 +440,7 @@ func (f *frame) closed(offSettings func()) {
 		}
 	}
 	framesMu.Unlock()
+	f.publishTabs()
 	saveWorkspace()
 }
 
@@ -344,11 +455,14 @@ func (f *frame) switchTab(i int) {
 	if old := f.currentProjectLocked(); old != nil && old != p {
 		p.sidebarShown, p.sidebarWidth = old.sidebarShown, old.sidebarWidth
 		p.dragWidth = p.sidebarWidth
+		p.sidebarShownV.Set(p.sidebarShown)
+		p.sidebarWidthV.Set(p.sidebarWidth)
 	}
 	f.current = i
 	f.revealTab = true
 	title := windowTitle(p.repo.Root, p.source)
 	f.mu.Unlock()
+	f.publishTabs()
 	if f.win != nil {
 		f.win.SetTitle(title)
 		f.win.Invalidate()
@@ -446,7 +560,7 @@ func (f *frame) moveToNewFrame(i int) {
 	root, src := p.repo.Root, p.source
 	f.mu.Unlock()
 	nf := newFrame()
-	nf.solo = true
+	nf.setSolo(true)
 	if err := openProjectTo(nf, root, src); err != nil {
 		nf.win.Close()
 		return
@@ -485,6 +599,7 @@ func (f *frame) afterClose() {
 		f.revealTab = true
 	}
 	f.mu.Unlock()
+	f.publishTabs()
 	saveWorkspace()
 	if n == 0 {
 		if f.win != nil {
@@ -549,86 +664,70 @@ func saveWorkspace() {
 // tabs draws the projects' tabs, which scroll when they do not fit, and
 // the button adding one.
 func (f *frame) tabs(c *ui.Context) {
-	overflow := f.tabScroll.MaxX > 0.5
-	f.mu.Lock()
-	if overflow != f.scrollButtonShown {
-		f.scrollButtonShown = overflow
-		if overflow {
-			// The button takes room: show the tab chosen within what is
-			// left.
-			f.revealTab = true
-		}
-	}
-	ps := append([]*window(nil), f.projects...)
-	cur := f.current
-	reveal := f.revealTab
-	f.revealTab = false
-	f.mu.Unlock()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
-		if overflow {
-			f.tabScrollButton(c)
-		}
+	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Show(f.overflowV.Get, func() { f.tabScrollButton(c) })
 		// The strip clips the scroll bar that a hovering pointer would show
 		// below it: the tabs keep their height, the bar stays out of sight.
-		ui.Row(c).Height(32).AlignItems(ui.Start).Clip().Shrink(1).MinWidth(0).Children(func() {
-			ui.ScrollHorizontal(c).Height(56).AlignItems(ui.Start).Shrink(1).MinWidth(0).
-				TrackScroll(&f.tabScroll).Children(func() {
-				ui.Row(c).Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
-					for i, p := range ps {
-						f.projectTab(c, i, p, i == cur, reveal && i == cur)
-					}
+		ui.Row().Style(s.Height(32), s.Align(s.Start), s.Overflow(s.Clip), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.ScrollView().Style(s.Height(56), s.Align(s.Start), s.Direction(s.Horizontal), s.Overflow(s.ScrollX),
+				s.Shrink(1), s.MinWidth(0)).TrackScroll(f.tabScroll).Children(func() {
+				ui.Row().Style(s.Height(32), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.For(f.tabsV, func(t frameTab) string { return t.root }, func(t frameTab) {
+						f.projectTab(c, t)
+					})
 				})
 			})
 		})
 		f.newTabButton(c)
 	})
+	ui.Watch(f.tabScroll.MaxX, func(m, prev float32) {
+		if over := m > 0.5; over != f.overflowV.Peek() {
+			f.overflowV.Set(over)
+		}
+	})
 }
 
 // tabScrollButton jumps the tabs between their start and their end.
 func (f *frame) tabScrollButton(c *ui.Context) {
-	t := c.Theme()
-	atEnd := f.tabScroll.X >= f.tabScroll.MaxX-0.5
-	icon, tip := iconChevronRight, locales.TabScrollEnd()
-	if atEnd {
-		icon, tip = iconChevronLeft, locales.TabScrollStart()
-	}
-	b := ui.ButtonBase(c).Size(24, 24).Radius(6).Center().
-		Label(tip).Tooltip(tip).FocusRing(false).Cursor(ui.CursorPointer).
-		Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-	if b.Pressed() {
-		b.Background(colHoverSoft)
-	} else if b.Hovered() {
-		b.Background(colChip)
-	}
-	if b.Clicked() {
+	atEnd := func() bool { return f.tabScroll.X() >= f.tabScroll.MaxX()-0.5 }
+	b := ui.ButtonBase().Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(colChip)), s.Pressed(s.Background(colHoverSoft))).Label(func() string {
+		if atEnd() {
+			return locales.TabScrollStart()
+		}
+		return locales.TabScrollEnd()
+	}).FocusRing(false)
+	b.Tooltip(func() string {
+		if atEnd() {
+			return locales.TabScrollStart()
+		}
+		return locales.TabScrollEnd()
+	})
+	b.OnClick(func() {
 		x := float32(math.MaxFloat32)
-		if atEnd {
+		if atEnd() {
 			x = 0
 		}
 		f.tabScroll.ScrollTo(x, 0, ui.Animation{Duration: time.Millisecond, Ease: ui.EaseOut})
-	}
+	})
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(uiSize(13)).TextColor(t.TextMuted)
+		ui.DynamicOn(atEnd, func(end bool) {
+			ic := iconChevronRight
+			if end {
+				ic = iconChevronLeft
+			}
+			ui.Icon(ic).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+		})
 	})
 }
 
 // newTabButton draws the button that adds a project, whose menu opens a
 // folder or one of the recent repositories.
 func (f *frame) newTabButton(c *ui.Context) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Size(28, 28).Radius(7).Center().
-		Label(locales.TabNewTip()).Tooltip(locales.TabNewTip()).TextColor(t.TextMuted).Cursor(ui.CursorPointer).
-		Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-	if b.Pressed() {
-		b.Background(colHoverSoft)
-	} else if b.Hovered() {
-		b.Background(colChip)
-	}
-	b.Children(func() { ui.Icon(c, iconPlus).FontSize(uiSize(16)) })
+	b := ui.ButtonBase().Style(s.Width(28), s.Height(28), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Hover(s.Background(colChip)), s.Pressed(s.Background(colHoverSoft))).Label(locales.TabNewTip())
+	b.Tooltip(locales.TabNewTip())
+	b.Children(func() { ui.Icon(iconPlus).Style(s.FontSize(uiSize(16))) })
 	b.Menu(func(m *ui.Menu) {
-		if m.Item(locales.FileOpenFolder()).Chosen() {
-			openFolder()
-		}
+		m.Item(locales.FileOpenFolder()).OnClick(openFolder)
 		recent := state.Recent()
 		sub := m.Submenu(locales.FileOpenRecent(), func(m *ui.Menu) {
 			if len(recent) == 0 {
@@ -636,15 +735,14 @@ func (f *frame) newTabButton(c *ui.Context) {
 				return
 			}
 			for _, root := range recent {
-				if m.Item(abbreviateHome(root)).Chosen() {
-					go openRecent(root)
-				}
+				root := root
+				m.Item(abbreviateHome(root)).OnClick(func() { go openRecent(root) })
 			}
 			m.Separator()
-			if m.Item(locales.RecentClearMenu()).Chosen() {
+			m.Item(locales.RecentClearMenu()).OnClick(func() {
 				state.ClearRecent()
 				mygo.App.SetMenu(buildMenu())
-			}
+			})
 		})
 		sub.Disabled(len(recent) == 0)
 	})
@@ -652,113 +750,78 @@ func (f *frame) newTabButton(c *ui.Context) {
 
 // projectTab draws the tab of a project, its name and the branch it
 // reviews, with the ways to close it.
-func (f *frame) projectTab(c *ui.Context, i int, p *window, active, reveal bool) {
-	t := c.Theme()
-	root := p.repo.Root
-	name := filepath.Base(root)
+func (f *frame) projectTab(c *ui.Context, t frameTab) {
 	// The tab shown keeps its name and branch as full as the window
 	// allows; the others give way to it.
 	maxWidth := float32(240)
-	if active {
+	if t.active {
 		maxWidth = 600
 	}
-	tab := ui.Row(c).Key(root).Height(32).Shrink(1).MinWidth(90).MaxWidth(maxWidth).
-		Padding(0, 5).Gap(6).Radius(8).AlignItems(ui.Center).Label(root).Tooltip(root).
-		Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-	switch {
-	case active:
-		tab.Background(t.Accent.Alpha(0.18)).Border(1, t.Accent.Alpha(0.35))
-	case tab.Pressed():
-		tab.Background(t.Accent.Alpha(0.24))
-	case tab.Hovered():
-		tab.Background(t.Accent.Alpha(0.14))
+	tab := ui.Row().Style(s.Height(32), s.Shrink(1), s.MinWidth(90), s.MaxWidth(maxWidth), s.Padding(0, 5), s.Gap(6), s.Radius(8), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Accent.Alpha(0.14))), s.Pressed(s.Background(s.Palette.Accent.Alpha(0.24)))).Label(t.root)
+	if t.active {
+		tab.Style(s.Background(s.Palette.Accent.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.35)))
 	}
-	tab.ContextMenu(func(m *ui.Menu) { f.tabMenu(c, m, i) })
+	tab.Tooltip(t.root)
+	tab.ContextMenu(func(m *ui.Menu) { f.tabMenu(c, m, t.root) })
+	f.tabEls[t.root] = tab
 	tab.Children(func() {
-		label := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(26).Padding(0, 8).Radius(7).
-			Label(name).FocusRing(false).Cursor(ui.CursorPointer).
-			Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-		if label.Clicked() {
-			f.switchTab(i)
-		}
-		if !active && label.Pressed() {
-			label.Background(colHoverSoft)
-		}
-		label.Children(func() {
-			color := t.TextMuted
-			if active || label.Hovered() {
-				color = t.Text
+		label := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Height(26), s.Padding(0, 8), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(colHoverSoft))).Label(t.name).FocusRing(false)
+		label.OnClick(func() {
+			if i := f.indexOfRoot(t.root); i >= 0 {
+				f.switchTab(i)
 			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
-				title := ui.Text(c, name).FontSize(uiSize(13)).FontWeight(500).SingleLine().TextColor(color)
-				if active {
-					title.FontWeight(600)
+		})
+		label.Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				title := ui.Text(t.name).Style(s.FontSize(uiSize(13)), s.FontWeight(s.Medium), s.SingleLine(true))
+				if t.active {
+					title.Style(s.FontWeight(s.Semibold))
 				}
-				if p.branch != "" {
-					ui.Row(c).Gap(3).Shrink(1).MinWidth(0).Children(func() {
-						ui.Icon(c, iconBranch).FontSize(uiSize(10)).TextColor(t.TextMuted)
-						ui.Text(c, p.branch).FontSize(uiSize(11)).SingleLine().TextColor(t.TextMuted).
-							Shrink(1).MinWidth(0)
+				if t.branch != "" {
+					ui.Row().Style(s.Gap(3), s.Shrink(1), s.MinWidth(0)).Children(func() {
+						ui.Icon(iconBranch).Style(s.FontSize(uiSize(10)), s.TextColor(s.Palette.TextMuted))
+						ui.Text(t.branch).Style(s.FontSize(uiSize(11)), s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
+							s.Shrink(1), s.MinWidth(0))
 					})
 				}
 			})
 		})
-		close := ui.ButtonBase(c).Size(18, 18).Radius(5).Center().
-			Label(locales.TabCloseTip()).Tooltip(locales.TabCloseTip()).FocusRing(false).Cursor(ui.CursorPointer)
-		switch {
-		case close.Pressed():
-			close.Background(colHoverSoft)
-		case close.Hovered():
-			close.Background(colChip)
-		}
-		if !active && !label.Hovered() && !close.Hovered() {
+		closeBtn := ui.ButtonBase().Style(s.Width(18), s.Height(18), s.Radius(5), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(colChip)), s.Pressed(s.Background(colHoverSoft))).Label(locales.TabCloseTip()).FocusRing(false)
+		closeBtn.Tooltip(locales.TabCloseTip())
+		if !t.active {
 			// The close button stays out of the way of a tab that is not
 			// the one shown, until the pointer comes near it.
-			close.Opacity(0.45)
+			closeBtn.Style(s.Opacity(0.45), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1)))
 		}
-		if close.Clicked() {
-			f.closeProject(i)
-		}
-		close.Children(func() {
-			ui.Icon(c, iconClose).FontSize(uiSize(10)).TextColor(t.TextMuted)
+		closeBtn.OnClick(func() {
+			if i := f.indexOfRoot(t.root); i >= 0 {
+				f.closeProject(i)
+			}
+		})
+		closeBtn.Children(func() {
+			ui.Icon(iconClose).Style(s.FontSize(uiSize(10)), s.TextColor(s.Palette.TextMuted))
 		})
 	})
-	if reveal {
-		// The tab shown comes into view as it is chosen or added, and the
-		// user scrolls the others away after.
-		tab.ScrollIntoView()
+	// The tab shown comes into view as it is chosen or added, and the user
+	// scrolls the others away after.
+	if t.active && f.revealTab {
+		f.revealTab = false
+		tab.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
 	}
 }
 
-// tabMenu fills the menu of the tab at i.
-func (f *frame) tabMenu(c *ui.Context, m *ui.Menu, i int) {
+// tabMenu fills the menu of the tab of a root.
+func (f *frame) tabMenu(c *ui.Context, m *ui.Menu, root string) {
 	f.mu.Lock()
 	n := len(f.projects)
-	root := ""
-	if i >= 0 && i < n {
-		root = f.projects[i].repo.Root
-	}
 	f.mu.Unlock()
-	if m.Item(locales.TabClose()).Chosen() {
-		f.closeProject(i)
-	}
-	if m.Item(locales.TabCloseOthers()).Disabled(n <= 1).Chosen() {
-		f.closeOthers(i)
-	}
-	if m.Item(locales.TabCloseLeft()).Disabled(i <= 0).Chosen() {
-		f.closeLeft(i)
-	}
-	if m.Item(locales.TabCloseRight()).Disabled(i >= n-1).Chosen() {
-		f.closeRight(i)
-	}
+	i := f.indexOfRoot(root)
+	m.Item(locales.TabClose()).OnClick(func() { f.closeProject(i) })
+	m.Item(locales.TabCloseOthers()).Disabled(n <= 1).OnClick(func() { f.closeOthers(i) })
+	m.Item(locales.TabCloseLeft()).Disabled(i <= 0).OnClick(func() { f.closeLeft(i) })
+	m.Item(locales.TabCloseRight()).Disabled(i >= n-1).OnClick(func() { f.closeRight(i) })
 	m.Separator()
-	if m.Item(locales.TabOpenAlone()).Chosen() {
-		f.moveToNewFrame(i)
-	}
-	if m.Item(fileManagerLabel()).Disabled(root == "").Chosen() {
-		revealInFileManager(root)
-	}
-	if m.Item(locales.TabCopyPath()).Chosen() {
-		c.WriteClipboard(root)
-	}
+	m.Item(locales.TabOpenAlone()).OnClick(func() { f.moveToNewFrame(i) })
+	m.Item(fileManagerLabel()).Disabled(root == "").OnClick(func() { revealInFileManager(root) })
+	m.Item(locales.TabCopyPath()).OnClick(func() { c.WriteClipboard(root) })
 }

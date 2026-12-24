@@ -7,6 +7,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/editor"
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,6 +17,14 @@ type command struct {
 	hint  string // a description, or the shortcut
 	keys  string
 	run   func()
+}
+
+// paletteItem is a row of the command bar, as it shows.
+type paletteItem struct {
+	idx   int
+	title string
+	hint  string
+	keys  string
 }
 
 // commands lists the command bar's actions, in its order.
@@ -39,11 +48,12 @@ func (w *window) commands() []command {
 	return []command{
 		{title: locales.CmdFocusFilter(), keys: ui.ShortcutText(ui.Cmd, ui.KeyP), run: w.focusFilter},
 		{title: locales.EditFindInDiffs(), keys: ui.ShortcutText(ui.Cmd, ui.KeyF), run: func() {
-			if w.tab == 2 {
+			if w.tabV.Peek() == 2 {
 				w.fileFind()
 				return
 			}
 			w.finding = true
+			w.findingV.Set(true)
 		}},
 		{title: locales.CmdOpenCommit(), hint: locales.CmdOpenCommitHint(), run: func() { w.openDialog(dialogCommit) }},
 		{title: locales.CmdOpenBranch(), hint: locales.CmdOpenBranchHint(), run: func() { w.openDialog(dialogBranch) }},
@@ -54,14 +64,14 @@ func (w *window) commands() []command {
 				w.frame.closeCurrent()
 			}
 		}},
-		{title: locales.CmdShowChanges(), run: func() { w.tab, w.sidebarShown = 0, true }},
-		{title: locales.CmdShowHistory(), run: func() { w.tab, w.sidebarShown = 1, true }},
-		{title: locales.CmdShowFiles(), run: func() { w.tab, w.sidebarShown = 2, true }},
+		{title: locales.CmdShowChanges(), run: func() { w.setTab(0); w.setSidebarShown(true) }},
+		{title: locales.CmdShowHistory(), run: func() { w.setTab(1); w.setSidebarShown(true) }},
+		{title: locales.CmdShowFiles(), run: func() { w.setTab(2); w.setSidebarShown(true) }},
 		{title: locales.CmdGroupByKind(), run: func() { w.setGrouping(groupKind) }},
 		{title: locales.CmdUngroup(), run: func() { w.setGrouping(groupNone) }},
 		{title: locales.CmdWorkingTree(), run: func() { w.setSource(w.launchWorkTree()) }},
 		{title: locales.FileCommit(), run: func() {
-			if w.source.kind == sourceWorkingTree && !w.commitOpen {
+			if w.sourceV.Peek().kind == sourceWorkingTree && !w.commitOpenV.Peek() {
 				w.toggleCommit()
 			}
 		}},
@@ -86,7 +96,7 @@ func (w *window) commands() []command {
 		{title: locales.AppSettings(), keys: ui.ShortcutText(ui.Cmd, ui.KeyComma), run: w.openSettings},
 		{title: locales.CmdOpenConfig(), run: openConfig},
 		{title: locales.ViewRefreshChanges(), keys: ui.ShortcutText(ui.Cmd, ui.KeyR), run: w.refresh},
-		{title: locales.MenuKeyboardShortcuts(), keys: "⇧?", run: func() { w.help = true }},
+		{title: locales.MenuKeyboardShortcuts(), keys: "⇧?", run: func() { w.setHelp(true) }},
 	}
 }
 
@@ -122,14 +132,15 @@ func openConfig() {
 	}()
 }
 
+// focusFilter shows the sidebar's filter field with the focus.
 func (w *window) focusFilter() {
-	w.sidebarShown = true
+	w.setSidebarShown(true)
 	if w.tab == 2 {
-		w.browse.filterFocus = true
+		w.browse.filterFocusV.Set(true)
 		return
 	}
-	w.tab = 0
-	w.filterFocus = true
+	w.setTab(0)
+	w.filterFocusV.Set(true)
 }
 
 func (w *window) openCurrent() {
@@ -145,111 +156,145 @@ func (w *window) openCurrent() {
 	}
 }
 
-// palette shows the command bar while it is open.
-func (w *window) palette(c *ui.Context) {
-	if !w.paletteOpen {
-		w.paletteQuery = ""
+// setSidebarShown shows or hides the sidebar.
+func (w *window) setSidebarShown(shown bool) {
+	if w.sidebarShown == shown {
 		return
 	}
-	t := c.Theme()
-	pal := paletteFor(t)
-	q := strings.TrimSpace(w.paletteQuery)
-	var cmds []command
-	for _, cmd := range w.commands() {
-		if cmd.run != nil && fuzzyMatch(cmd.title, q) {
-			cmds = append(cmds, cmd)
-		}
+	w.sidebarShown = shown
+	w.sidebarShownV.Set(shown)
+	if shown && w.sidebarWidth < sidebarMin {
+		w.sidebarWidth = sidebarDefault
+		w.sidebarWidthV.Set(w.sidebarWidth)
 	}
-	if w.paletteRow >= len(cmds) {
-		w.paletteRow = len(cmds) - 1
-	}
-	if w.paletteRow < 0 && len(cmds) > 0 {
+	go state.SetLayout(w.sidebarWidth, shown)
+}
+
+// setHelp shows or hides the keyboard shortcuts.
+func (w *window) setHelp(on bool) {
+	w.help = on
+	w.helpV.Set(on)
+}
+
+// paletteOpenAt opens the command bar.
+func (w *window) paletteOpenAt(on bool) {
+	w.paletteOpen = on
+	w.paletteOpenV.Set(on)
+	if on {
+		w.paletteQuery = ""
+		w.paletteQueryV.Set("")
 		w.paletteRow = 0
-	}
-	run := func(i int) {
-		if i < 0 || i >= len(cmds) {
-			return
-		}
-		w.paletteOpen = false
-		w.paletteQuery = ""
-		cmds[i].run()
-	}
-	ui.DialogBase(c, &w.paletteOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(colOverlay).Justify(ui.Start).Padding(120, 0, 0, 0)
-		panel.Width(560).MaxHeight(440).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).
-			Shadow(0, 20, 60, 0, colShadow).Clip().Label(locales.KeyCommandBar())
-		ui.Row(c).Padding(10, 14).Gap(10).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
-			ui.Icon(c, iconCommand).FontSize(uiSize(16)).TextColor(t.TextMuted)
-			input := ui.TextInputBase(c, &w.paletteQuery).Placeholder(locales.PalettePlaceholder()).Label("Command").FontSize(uiSize(15)).Grow(1).AutoFocus()
-			if input.Changed() {
-				w.paletteRow = 0
-			}
-			if input.Shortcut(0, ui.KeyDown) && len(cmds) > 0 {
-				w.paletteRow = (w.paletteRow + 1) % len(cmds)
-				w.paletteList.ScrollIntoView(w.paletteRow)
-			}
-			if input.Shortcut(0, ui.KeyUp) && len(cmds) > 0 {
-				w.paletteRow = (w.paletteRow - 1 + len(cmds)) % len(cmds)
-				w.paletteList.ScrollIntoView(w.paletteRow)
-			}
-			if input.Submitted() {
-				run(w.paletteRow)
-			}
-		})
-		w.paletteList.Key = func(i int) any { return cmds[i].title }
-		ui.List(c, &w.paletteList, len(cmds), func(i int) {
-			cmd := cmds[i]
-			item := ui.Row(c).MinHeight(34).Padding(6, 10).Gap(8).Radius(8).Cursor(ui.CursorPointer)
-			if item.Hovered() && w.paletteMoved(item) {
-				w.paletteRow = i
-			}
-			if i == w.paletteRow {
-				item.Background(t.Accent).TextColor(t.AccentText)
-			}
-			if item.Clicked() {
-				run(i)
-			}
-			item.Children(func() {
-				ui.Text(c, cmd.title).FontSize(uiSize(14)).Shrink(0)
-				if cmd.hint != "" {
-					hint := ui.Text(c, cmd.hint).FontSize(uiSize(13)).SingleLine().Shrink(1).MinWidth(0)
-					if i != w.paletteRow {
-						hint.TextColor(t.TextMuted)
-					} else {
-						hint.Opacity(0.8)
-					}
-				}
-				ui.Spacer(c)
-				if cmd.keys != "" {
-					k := ui.Text(c, cmd.keys).FontSize(uiSize(12)).Padding(2, 6).Radius(5).Shrink(0)
-					if i == w.paletteRow {
-						k.Background(colOnAccentSoft)
-					} else {
-						k.Background(pal.pill).TextColor(t.TextMuted)
-					}
-				}
-			})
-		}).Padding(6).MaxHeight(380).Children(func() {
-			if len(cmds) == 0 {
-				ui.Text(c, locales.PaletteNoMatch()).FontSize(uiSize(14)).TextColor(t.TextMuted).Padding(12)
-			}
-		})
-	})
-	if !w.paletteOpen {
-		w.paletteQuery = ""
+		w.paletteRowV.Set(0)
+		w.publishPalette()
 	}
 }
 
-// paletteMoved reports whether the pointer moved over an item, so that a
-// list scrolled under a still pointer keeps the row the keys chose.
-func (w *window) paletteMoved(e ui.Element) bool {
-	x, y, over := e.PointerPosition()
-	if !over {
-		return false
+// publishPalette gives the command bar the commands of its query.
+func (w *window) publishPalette() {
+	q := strings.TrimSpace(w.paletteQuery)
+	var items []paletteItem
+	for _, cmd := range w.commands() {
+		if cmd.run != nil && fuzzyMatch(cmd.title, q) {
+			items = append(items, paletteItem{idx: len(items), title: cmd.title, hint: cmd.hint, keys: cmd.keys})
+		}
 	}
-	moved := x != w.palettePointer[0] || y != w.palettePointer[1]
-	w.palettePointer = [2]float32{x, y}
-	return moved
+	if w.paletteRow >= len(items) {
+		w.paletteRow = max(len(items)-1, 0)
+		w.paletteRowV.Set(w.paletteRow)
+	}
+	w.paletteCmdsV.Set(items)
+}
+
+// runPaletteCommand runs the command of a title.
+func (w *window) runPaletteCommand(title string) {
+	for _, cmd := range w.commands() {
+		if cmd.title == title && cmd.run != nil {
+			w.paletteOpenAt(false)
+			cmd.run()
+			return
+		}
+	}
+}
+
+// palette shows the command bar while it is open.
+func (w *window) palette(c *ui.Context) {
+	ui.DialogBase(w.paletteOpenV, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(colOverlay), s.Justify(s.Start), s.Padding(120, 0, 0, 0))
+		panel.Style(s.Width(560), s.MaxHeight(440), s.Radius(16), s.Background(pal.headerBg), s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Shadow(s.BoxShadow{Y: 20, Blur: 60, Color: colShadow}), s.Overflow(s.Clip)).Label(locales.KeyCommandBar())
+		// It opens anew as it opens: the commands are those of the query.
+		w.publishPalette()
+		ui.Row().Style(s.Padding(10, 14), s.Gap(10), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.cardBorder)).Children(func() {
+			ui.Icon(iconCommand).Style(s.FontSize(uiSize(16)), s.TextColor(s.Palette.TextMuted))
+			input := ui.TextInputBase(w.paletteQueryV).Placeholder(locales.PalettePlaceholder())
+			input.OnChange(func() {
+				w.paletteQuery = w.paletteQueryV.Peek()
+				w.paletteRow = 0
+				w.paletteRowV.Set(0)
+				w.publishPalette()
+			})
+			input.OnSubmit(func() {
+				row := w.paletteRowV.Peek()
+				items := w.paletteCmdsV.Peek()
+				if row >= 0 && row < len(items) {
+					w.runPaletteCommand(items[row].title)
+				}
+			})
+			input.Style(s.FontSize(uiSize(15)), s.Grow(1)).Label("Command").AutoFocus()
+			input.OnKey(func(ev ui.KeyEvent) bool {
+				items := w.paletteCmdsV.Peek()
+				if len(items) == 0 {
+					return false
+				}
+				switch ev.Key {
+				case ui.KeyDown:
+					w.paletteRow = (w.paletteRowV.Peek() + 1) % len(items)
+					w.paletteRowV.Set(w.paletteRow)
+					if w.paletteList != nil {
+						w.paletteList.ScrollTo(w.paletteRow, s.Start)
+					}
+					return true
+				case ui.KeyUp:
+					w.paletteRow = (w.paletteRowV.Peek() - 1 + len(items)) % len(items)
+					w.paletteRowV.Set(w.paletteRow)
+					if w.paletteList != nil {
+						w.paletteList.ScrollTo(w.paletteRow, s.Start)
+					}
+					return true
+				}
+				return false
+			})
+		})
+		list := ui.List(w.paletteCmdsV, func(it paletteItem) int { return it.idx }, func(it paletteItem, lr ui.ListRow) {
+			item := ui.Row().Style(s.MinHeight(34), s.Padding(6, 10), s.Gap(8), s.Radius(8), s.Cursor(s.CursorPointer))
+			item.OnHover(func(in bool) {
+				if in && it.idx != w.paletteRowV.Peek() {
+					w.paletteRow = it.idx
+					w.paletteRowV.Set(w.paletteRow)
+				}
+			})
+			item.OnClick(func() { w.runPaletteCommand(it.title) })
+			item.Children(func() {
+				ui.Text(it.title).Style(s.FontSize(uiSize(14)), s.NoShrink(true))
+				ui.Show(func() bool { return it.hint != "" }, func() {
+					ui.Text(it.hint).Style(s.FontSize(uiSize(13)), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
+						s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Spacer()
+				ui.Show(func() bool { return it.keys != "" }, func() {
+					ui.Text(it.keys).Style(s.FontSize(uiSize(12)), s.Padding(2, 6), s.Radius(5), s.NoShrink(true),
+						s.Background(pal.pill), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+		}).Select(w.paletteRowV).KeepAccent().Style(s.Padding(6), s.MaxHeight(380))
+		w.paletteList = list
+		list.Children(func() {
+			ui.Show(func() bool { return len(w.paletteCmdsV.Get()) == 0 }, func() {
+				ui.Text(locales.PaletteNoMatch()).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted), s.Padding(12))
+			})
+		})
+	})
+	// The chosen row shows in the accent: styled as chosen by the list's
+	// state. (See the segment styles.)
 }
 
 // dialogKind is what the open dialog asks for.
@@ -264,91 +309,99 @@ const (
 func (w *window) openDialog(k dialogKind) {
 	w.dialog = k
 	w.dialogOpen = true
+	w.dialogOpenV.Set(true)
 	w.dialogValue = ""
+	w.dialogValueV.Set("")
 	w.dialogErr = ""
+	w.dialogErrV.Set("")
 }
 
 // sourceDialog asks for a commit or a branch to review.
 func (w *window) sourceDialog(c *ui.Context) {
-	t := c.Theme()
-	if w.dialog == dialogNone {
-		return
-	}
-	title, desc, label, placeholder := locales.CmdOpenCommit(), locales.DialogOpenCommitDesc(), locales.DialogCommitLabel(), locales.DialogCommitPlaceholder()
-	if w.dialog == dialogBranch {
-		title, desc, label, placeholder = locales.CmdOpenBranch(), locales.DialogOpenBranchDesc(), locales.DialogBranchLabel(), locales.DialogBranchPlaceholder()
-	}
-	open := func() {
-		v := strings.TrimSpace(w.dialogValue)
-		if v == "" {
-			if w.dialog == dialogBranch {
-				w.dialogErr = locales.DialogEnterBranch()
-			} else {
-				w.dialogErr = locales.DialogEnterCommit()
+	ui.DialogBase(w.dialogOpenV, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(colOverlay))
+		title, desc, label, placeholder := locales.CmdOpenCommit(), locales.DialogOpenCommitDesc(), locales.DialogCommitLabel(), locales.DialogCommitPlaceholder()
+		if w.dialog == dialogBranch {
+			title, desc, label, placeholder = locales.CmdOpenBranch(), locales.DialogOpenBranchDesc(), locales.DialogBranchLabel(), locales.DialogBranchPlaceholder()
+		}
+		open := func() {
+			v := strings.TrimSpace(w.dialogValueV.Peek())
+			if v == "" {
+				if w.dialog == dialogBranch {
+					w.dialogErr = locales.DialogEnterBranch()
+				} else {
+					w.dialogErr = locales.DialogEnterCommit()
+				}
+				w.dialogErrV.Set(w.dialogErr)
+				return
 			}
-			return
+			if w.dialogBusyV.Peek() {
+				return
+			}
+			// git answers off the main thread.
+			kind := w.dialog
+			w.dialogBusy = true
+			w.dialogBusyV.Set(true)
+			w.background(func() {
+				hash, err := w.repo.Resolve(v)
+				w.update(func() {
+					w.dialogBusy = false
+					w.dialogBusyV.Set(false)
+					if !w.dialogOpenV.Peek() || w.dialog != kind {
+						return
+					}
+					switch {
+					case err != nil && kind == dialogBranch:
+						w.dialogErr = locales.DialogBranchMissing(v)
+						w.dialogErrV.Set(w.dialogErr)
+					case err != nil:
+						w.dialogErr = err.Error()
+						w.dialogErrV.Set(w.dialogErr)
+					case kind == dialogCommit:
+						w.dialogOpen = false
+						w.dialogOpenV.Set(false)
+						w.setSource(source{kind: sourceCommit, ref: hash})
+					default:
+						w.dialogOpen = false
+						w.dialogOpenV.Set(false)
+						w.setSource(source{kind: sourceBranch, ref: v})
+					}
+				})
+			})
 		}
-		if w.dialogBusy {
-			return
-		}
-		// git answers off the main thread.
-		kind := w.dialog
-		w.dialogBusy = true
-		w.background(func() {
-			hash, err := w.repo.Resolve(v)
-			w.update(func() {
-				w.dialogBusy = false
-				if !w.dialogOpen || w.dialog != kind {
-					return
-				}
-				switch {
-				case err != nil && kind == dialogBranch:
-					w.dialogErr = locales.DialogBranchMissing(v)
-				case err != nil:
-					w.dialogErr = err.Error()
-				case kind == dialogCommit:
-					w.dialogOpen = false
-					w.setSource(source{kind: sourceCommit, ref: hash})
-				default:
-					w.dialogOpen = false
-					w.setSource(source{kind: sourceBranch, ref: v})
-				}
+		panel.Style(s.Width(420), s.Padding(20), s.Gap(14), s.Radius(16), s.Background(pal.headerBg),
+			s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Shadow(s.BoxShadow{Y: 20, Blur: 60, Color: colShadow}))
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Text(title).Style(s.FontSize(uiSize(16)))
+			ui.Text(desc).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Field(label, func() {
+			in := ui.TextInputBase(w.dialogValueV).Placeholder(placeholder)
+			in.OnChange(func() { w.dialogValue = w.dialogValueV.Peek() })
+			in.OnSubmit(open)
+			in.Style(s.Font(w.codeFont())).Label(label).AutoFocus()
+			ui.Show(func() bool { return w.dialogErrV.Get() != "" }, func() {
+				ui.Text(func() string { return w.dialogErrV.Get() }).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.Danger))
 			})
 		})
-	}
-	ui.Modal(c, &w.dialogOpen, func() {
-		ui.Column(c).Width(420).Gap(14).Children(func() {
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(uiSize(16))
-				ui.Text(c, desc).FontSize(uiSize(14)).TextColor(t.TextMuted)
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.DialogCancel()).OnClick(func() {
+				w.dialogOpen = false
+				w.dialogOpenV.Set(false)
 			})
-			ui.Field(c, label, func() {
-				if ui.TextInput(c, &w.dialogValue).Placeholder(placeholder).Font(w.codeFont()).AutoFocus().Submitted() {
-					open()
+			b := ui.PrimaryButton(func() string {
+				if w.dialogBusyV.Get() {
+					return locales.DialogOpening()
 				}
-			}).Error(w.dialogErr)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, locales.DialogCancel()).Clicked() {
-					w.dialogOpen = false
-				}
-				label := locales.DialogOpen()
-				if w.dialogBusy {
-					label = locales.DialogOpening()
-				}
-				if ui.PrimaryButton(c, label).Disabled(w.dialogBusy).Clicked() {
-					open()
-				}
-			})
+				return locales.DialogOpen()
+			}).Disabled(func() bool { return w.dialogBusyV.Get() })
+			b.OnClick(open)
 		})
 	})
-	if !w.dialogOpen {
-		w.dialog = dialogNone
-	}
 }
 
 // shortcutsHelp lists the keyboard shortcuts.
 func (w *window) shortcutsHelp(c *ui.Context) {
-	t := c.Theme()
 	groups := []struct {
 		title string
 		keys  [][2]string
@@ -358,22 +411,22 @@ func (w *window) shortcutsHelp(c *ui.Context) {
 		{locales.ShortcutsSearch(), [][2]string{{locales.FindInDiffs(), "⌘F"}, {locales.KeyNextMatch(), "↩"}, {locales.KeyPreviousMatch(), "⇧↩"}, {locales.KeyCloseSearch(), "Esc"}}},
 		{locales.ShortcutsCode(), [][2]string{{locales.KeyBiggerText(), "⌘+"}, {locales.KeySmallerText(), "⌘-"}, {locales.KeyActualSize(), "⌘0"}}},
 	}
-	ui.Modal(c, &w.help, func() {
-		ui.Column(c).Width(620).Gap(16).Children(func() {
-			ui.Row(c).Children(func() {
-				ui.Text(c, locales.MenuKeyboardShortcuts()).FontSize(uiSize(15)).Grow(1)
-				if ui.Button(c, locales.SettingsDone()).Clicked() {
-					w.help = false
-				}
+	ui.Dialog(w.helpV, func(panel ui.Element) {
+		panel.Style(s.Width(620), s.Padding(20), s.Gap(16), s.Radius(16), s.Background(pal.headerBg),
+			s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Shadow(s.BoxShadow{Y: 20, Blur: 60, Color: colShadow}))
+		ui.Column().Style(s.Gap(16)).Children(func() {
+			ui.Row().Children(func() {
+				ui.Text(locales.MenuKeyboardShortcuts()).Style(s.FontSize(uiSize(15)), s.Grow(1))
+				ui.Button(locales.SettingsDone()).OnClick(func() { w.setHelp(false) })
 			})
-			ui.Grid(c).Columns(2).GapX(28).GapY(14).Children(func() {
+			ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(28), s.GapY(14)).Children(func() {
 				for _, g := range groups {
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, strings.ToUpper(g.title)).FontSize(uiSize(12)).TextColor(t.TextMuted)
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(strings.ToUpper(g.title)).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted))
 						for _, k := range g.keys {
-							ui.Row(c).MinHeight(26).Children(func() {
-								ui.Text(c, k[0]).FontSize(uiSize(14)).Grow(1)
-								ui.Text(c, k[1]).FontSize(uiSize(12)).Padding(2, 6).Radius(5).Background(paletteFor(t).pill)
+							ui.Row().Style(s.MinHeight(26)).Children(func() {
+								ui.Text(k[0]).Style(s.FontSize(uiSize(14)), s.Grow(1))
+								ui.Text(k[1]).Style(s.FontSize(uiSize(12)), s.Padding(2, 6), s.Radius(5), s.Background(pal.pill))
 							})
 						}
 					})

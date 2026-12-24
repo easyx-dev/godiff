@@ -15,6 +15,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/highlight"
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	uieditor "github.com/egoist/mygo/ui/editor"
 	md "github.com/egoist/mygo/ui/markdown"
@@ -37,19 +38,17 @@ type browseState struct {
 	// paths are the files git knows, which the filter searches; filterView
 	// and filterDir are the tree the filter shows instead, of the first
 	// matches only, which shown counts.
-	paths       []string
-	filterView  map[string][]browseEntry
-	filterDir   map[string]bool
-	matches     int // how many files the filter matches
-	shown       int // how many of them the tree shows
-	filter      string
-	filterFocus bool
-	sel         string // the row chosen, a path
-	row         int    // its row, -1 for none
+	paths      []string
+	filterView map[string][]browseEntry
+	filterDir  map[string]bool
+	matches    int // how many files the filter matches
+	shown      int // how many of them the tree shows
+	filter     string
+	sel        string // the row chosen, a path
+	row        int    // its row, -1 for none
 	// pending is the path to choose once the tree holds its directories,
 	// as the tree is read.
 	pending string
-	list    ui.ListState
 	loaded  bool
 	loading bool
 	err     error
@@ -78,6 +77,104 @@ type browseState struct {
 	mdKey     string
 	wv        *mygo.WebView
 	wvPath    string
+
+	// The signals the views follow.
+	rowsV        *ui.Signal[[]treeRow]
+	selV         *ui.Signal[string]
+	filterV      *ui.Signal[string]
+	filterFocusV *ui.Signal[bool]
+	stateV       *ui.Signal[browseStateKind]
+	loadedV      *ui.Signal[bool]
+	errV         *ui.Signal[error]
+	filePathV    *ui.Signal[string]
+	bodyV        *ui.Signal[fileBodyKey]
+	sizeV        *ui.Signal[[2]int]
+	countsV      *ui.Signal[[2]int]
+	// list and scroll are the tree's list element and where it is scrolled
+	// to: the handlers act on them.
+	list   *ui.ListElement[treeRow, string]
+	scroll *ui.ScrollState
+}
+
+// browseStateKind is what the Files tab's sidebar shows.
+type browseStateKind uint8
+
+const (
+	browseLoading browseStateKind = iota // the tree is being read
+	browseEmpty                          // nothing to show
+	browseTree                           // the tree
+)
+
+// fileBodyKey is what the viewer shows, as a value two states compare by:
+// the viewer's body is made anew as it changes.
+type fileBodyKey struct {
+	busy     bool
+	missing  bool
+	fileErr  bool
+	binary   bool
+	kind     fileView
+	source   bool
+	hasData  bool
+	hasImage bool
+	note     string // why it shows no picture
+	wv       bool
+}
+
+// init makes the signals of a browse state.
+func (b *browseState) init() {
+	b.rowsV = ui.NewSignalFunc([]treeRow(nil), nil)
+	b.selV = ui.NewSignal("")
+	b.filterV = ui.NewSignal("")
+	b.filterFocusV = ui.NewSignal(false)
+	b.stateV = ui.NewSignal(browseLoading)
+	b.loadedV = ui.NewSignal(false)
+	b.errV = ui.NewSignal[error](nil)
+	b.filePathV = ui.NewSignal("")
+	b.bodyV = ui.NewSignal(fileBodyKey{})
+	b.sizeV = ui.NewSignal([2]int{})
+	b.countsV = ui.NewSignal([2]int{})
+	b.scroll = ui.NewScrollState()
+	if b.open == nil {
+		b.open = map[string]bool{}
+	}
+	if b.dirs == nil {
+		b.dirs = map[string][]browseEntry{}
+	}
+	if b.isDir == nil {
+		b.isDir = map[string]bool{}
+	}
+	if b.ignored == nil {
+		b.ignored = map[string]bool{}
+	}
+}
+
+// publishBrowse gives the rows of the Files tree to the view, and the
+// state the sidebar shows.
+func (w *window) publishBrowse() {
+	b := &w.browse
+	b.rowsV.Set(w.browseRows())
+	switch {
+	case !b.loaded:
+		b.stateV.Set(browseLoading)
+	case len(w.treeEntries("")) == 0:
+		b.stateV.Set(browseEmpty)
+	default:
+		b.stateV.Set(browseTree)
+	}
+}
+
+// publishFileBody gives the viewer's state to the view.
+func (w *window) publishFileBody() {
+	b := &w.browse
+	k := fileBodyKey{busy: b.busy, missing: b.missing, fileErr: b.fileErr != nil, binary: b.binary, kind: viewKindOf(b.filePath), source: b.source, hasData: b.data != nil, hasImage: b.image != nil}
+	if k.kind == viewImage && b.image == nil {
+		k.note = locales.NoteNoPreview()
+	}
+	if k.kind == viewWeb {
+		k.wv = b.wv != nil
+	}
+	b.sizeV.Set([2]int{b.imageW, b.imageH})
+	b.bodyV.Set(k)
 }
 
 // browseEntry is an entry of a directory of the work tree: its name, the
@@ -271,6 +368,7 @@ func (w *window) readDir(dir string) {
 			}
 			if err != nil && dir == "" {
 				b.err = err
+				b.errV.Set(err)
 			}
 			w.setEntries(dir, e)
 			if b.pending != "" {
@@ -279,8 +377,9 @@ func (w *window) readDir(dir string) {
 			}
 			if dir == "" {
 				b.loaded = true
+				b.loadedV.Set(true)
 			}
-			w.invalidate()
+			w.publishBrowse()
 		})
 	})
 }
@@ -335,6 +434,7 @@ func (w *window) treeToggle(key string) {
 		return
 	}
 	w.browse.open[key] = !w.browse.open[key]
+	w.publishBrowse()
 }
 
 // splitPath splits a path into the directory holding it and its name.
@@ -345,14 +445,36 @@ func splitPath(path string) (dir, name string) {
 	return "", path
 }
 
-// browseRows lists the rows of the Files tree, inside the directories open.
+// browseRows lists the rows of the Files tree, inside the directories
+// open, as the rows draw them.
 func (w *window) browseRows() []treeRow {
+	b := &w.browse
 	var rows []treeRow
+	sel := b.selV.Peek()
+	focused := b.list != nil && b.list.FocusWithin()
 	var walk func(entries []browseEntry, depth int)
 	walk = func(entries []browseEntry, depth int) {
 		for _, e := range entries {
-			rows = append(rows, treeRow{e.path, depth})
-			if e.dir && w.treeOpen(e.path) {
+			open := w.treeOpen(e.path)
+			r := treeRow{key: e.path, depth: depth, name: e.name, path: filepath.Base(e.path), label: e.path, muted: e.ignored}
+			if e.dir {
+				r.kind = treeRowDir
+				r.branch = w.treeBranch(e.path)
+				r.open = open
+				r.icon = iconFolder
+			} else {
+				r.kind = treeRowFile
+				icon, color := pathIcon(e.path)
+				r.icon, r.iconColor = icon, color
+				if ch := w.byPath[e.path]; ch != nil {
+					selNow := sel == e.path
+					fr := w.treeFileRow(ch, e.name, e.path, selNow, focused, e.ignored)
+					fr.key, fr.depth = e.path, depth
+					r = fr
+				}
+			}
+			rows = append(rows, r)
+			if e.dir && open {
 				walk(w.treeEntries(e.path), depth+1)
 			}
 		}
@@ -405,12 +527,14 @@ func (w *window) loadFiles() {
 				return
 			}
 			b.loading, b.loaded = false, true
+			b.loadedV.Set(true)
 			b.paths = paths
 			b.dirs, b.isDir, b.ignored = dirs, isDir, ignored
 			b.err = err
 			if rootErr != nil {
 				b.err = rootErr
 			}
+			b.errV.Set(b.err)
 			// The row chosen is found again by its path, or left to none,
 			// and the filter's own tree is built again: a row chosen while
 			// the directories were read, as the file a command opened,
@@ -424,6 +548,7 @@ func (w *window) loadFiles() {
 				}
 			}
 			w.filterFiles()
+			w.publishBrowse()
 		})
 	})
 }
@@ -441,6 +566,7 @@ func (w *window) filterFiles() {
 	paths, total := matchFiles(b.paths, strings.TrimSpace(b.filter), filesFilterMax)
 	b.filterView, b.filterDir = pathIndex(paths)
 	b.matches, b.shown = total, len(paths)
+	b.countsV.Set([2]int{b.matches, b.shown})
 	b.sel, b.row = "", -1
 }
 
@@ -527,7 +653,10 @@ func (w *window) selectPath(path string) {
 	for i, r := range w.browseRows() {
 		if r.key == path {
 			b.sel, b.row = path, i
-			b.list.ScrollIntoView(i)
+			b.selV.Set(path)
+			if b.list != nil {
+				b.list.ScrollTo(i, s.Start)
+			}
 			if b.pending == path {
 				b.pending = ""
 			}
@@ -542,9 +671,12 @@ func (w *window) selectPath(path string) {
 // on the directories holding it and its row chosen.
 func (w *window) showFile(path string) {
 	b := &w.browse
-	w.tab, w.sidebarShown = 2, true
+	w.setTab(2)
+	w.sidebarShown = true
+	w.sidebarShownV.Set(true)
 	if b.filtering() {
 		b.filter = ""
+		b.filterV.Set("")
 		w.filterFiles()
 	}
 	dir, _ := splitPath(path)
@@ -557,77 +689,71 @@ func (w *window) showFile(path string) {
 	if b.filePath == path {
 		w.selectPath(path)
 	}
+	w.publishBrowse()
 }
 
 // filesSidebar is the Files tab in the sidebar: the tree of the work tree,
 // drawn as the changed files' tree is.
-func (w *window) filesSidebar(c *ui.Context) {
-	t := c.Theme()
+func (w *window) filesSidebar() {
 	b := &w.browse
 	if !b.loaded {
 		if !b.loading {
 			w.loadFiles()
 		}
-		ui.Column(c).Grow(1).Center().Padding(16).Children(func() {
-			ui.Text(c, locales.LoadingDots()).FontSize(uiSize(13)).TextColor(t.TextMuted)
-		})
-		return
 	}
-	if len(w.treeEntries("")) == 0 {
-		ui.Column(c).Grow(1).Center().Padding(16).Children(func() {
-			msg := locales.EmptyRepository()
-			switch {
-			case b.err != nil:
-				msg = errorText(b.err)
-			case b.filtering():
-				msg = locales.NoMatchingFiles()
+	ui.DynamicOn(b.stateV.Get, func(st browseStateKind) {
+		switch st {
+		case browseLoading:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+				ui.Text(locales.LoadingDots()).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+			})
+		case browseEmpty:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+				ui.Text(func() string {
+					switch {
+					case b.errV.Get() != nil:
+						return errorText(b.errV.Get())
+					case b.filtering():
+						return locales.NoMatchingFiles()
+					}
+					return locales.EmptyRepository()
+				}).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			})
+		default:
+			w.filesTree(ui.Current())
+		}
+	})
+}
+
+// filesTree draws the tree of the work tree.
+func (w *window) filesTree(c *ui.Context) {
+	b := &w.browse
+	w.tree(&treeView{
+		Rows:   b.rowsV,
+		Sel:    b.selV,
+		Scroll: b.scroll,
+		List:   &b.list,
+		Label:  locales.AllFiles(),
+		Toggle: w.treeToggle,
+		Choose: func(key string) {
+			b.sel = key
+			if b.selV.Peek() != key {
+				b.selV.Set(key)
 			}
-			ui.Text(c, msg).FontSize(uiSize(13)).TextColor(t.TextMuted).TextAlign(ui.Center)
-		})
-		return
-	}
-	rows := w.browseRows()
-	choose := func(i int) {
-		if i < 0 || i >= len(rows) {
+			if !w.treeDir(key) {
+				w.openFile(key)
+			}
+		},
+		Menu: func(m *ui.Menu, key string) { w.treePathMenu(c, m, key) },
+	})
+	ui.Watch(b.selV.Get, func(key, prev string) {
+		if key == prev || key == b.sel {
 			return
 		}
-		p := rows[i].key
-		b.sel, b.row = p, i
-		if !w.treeDir(p) {
-			w.openFile(p)
+		b.sel = key
+		if key != "" && !w.treeDir(key) {
+			w.openFile(key)
 		}
-	}
-	w.tree(c, &treeView{
-		Rows:   rows,
-		Sel:    &b.sel,
-		List:   &b.list,
-		Name:   func(key string) string { return filepath.Base(key) },
-		Dir:    w.treeDir,
-		Branch: w.treeBranch,
-		Open:   w.treeOpen,
-		Toggle: w.treeToggle,
-		Choose: choose,
-		Menu:   func(m *ui.Menu, key string) { w.treePathMenu(c, m, key) },
-		Row: func(c *ui.Context, i int, selected, focused bool) {
-			p := rows[i].key
-			muted := t.TextMuted
-			if selected && focused {
-				muted = t.AccentText.Alpha(0.8)
-			}
-			dim := b.ignored[p] && !(selected && focused)
-			if w.treeDir(p) {
-				treeDirRow(c, filepath.Base(p), muted, dim)
-				return
-			}
-			w.treeFileRow(c, paletteFor(t), treeFile{
-				Label:   filepath.Base(p),
-				Tooltip: p,
-				Icon:    func() ui.Element { return pathIcon(c, p) },
-				Change:  w.byPath[p],
-				Dim:     b.ignored[p],
-			}, selected, focused)
-		},
-		Label: locales.AllFiles(),
 	})
 }
 
@@ -640,11 +766,13 @@ func (w *window) openFile(path string) {
 		return
 	}
 	b.filePath = path
+	b.filePathV.Set(path)
 	b.abs, _ = w.repo.AbsPath(path)
 	if b.video != nil {
 		b.video.Close()
+		b.video = nil
 	}
-	b.data, b.image, b.video, b.editor, b.editorKey = nil, nil, nil, nil, ""
+	b.data, b.image, b.editor, b.editorKey = nil, nil, nil, ""
 	b.imageW, b.imageH = 0, 0
 	b.wvPath, b.markdown = "", md.Options{}
 	b.binary, b.tooBig, b.missing, b.fileErr = false, false, false, nil
@@ -656,6 +784,7 @@ func (w *window) openFile(path string) {
 	if kind == viewImage {
 		limit = maxImage
 	}
+	w.publishFileBody()
 	w.background(func() {
 		data, tooLarge, err := w.repo.ReadFile(path, limit)
 		w.update(func() {
@@ -682,10 +811,10 @@ func (w *window) openFile(path string) {
 			if kind == viewWeb {
 				w.ensureWebView()
 			}
-			w.invalidate()
+			w.publishFileBody()
 		})
 	})
-	w.invalidate()
+	w.publishFileBody()
 }
 
 // reloadFile reads the file the viewer shows again, as the work tree
@@ -743,7 +872,7 @@ func (w *window) reloadFile() {
 			if kind == viewWeb {
 				b.wvPath = ""
 			}
-			w.invalidate()
+			w.publishFileBody()
 		})
 	})
 }
@@ -761,8 +890,11 @@ func (w *window) fileEditorState(c *ui.Context) *uieditor.State {
 		b.editor = &uieditor.State{Buffer: buf, ReadOnly: true, LineNumbers: uieditor.LineNumbersOn}
 		b.editorKey = ""
 	}
-	if key := w.editorKey(c); b.editorKey != key {
-		w.applyEditorOptions(b.editor, c.Theme())
+	// The view rebuilds on its own key as the theme changes (viewerKey):
+	// the options are set from the theme as it is now.
+	t := ui.Untrack(func() *ui.Theme { return c.Theme() })
+	if key := w.editorKey(t); b.editorKey != key {
+		w.applyEditorOptions(b.editor, t)
 		b.editorKey = key
 	}
 	return b.editor
@@ -770,14 +902,14 @@ func (w *window) fileEditorState(c *ui.Context) *uieditor.State {
 
 // editorKey identifies the font, the settings and the appearance the
 // editor's options were set from.
-func (w *window) editorKey(c *ui.Context) string {
-	return fmt.Sprint(w.codeFont(), w.codeSize(), w.lineHeight(), w.settings.WordWrap, w.settings.ShowWhitespace, c.Theme().Dark, c.Theme().Accent)
+func (w *window) editorKey(t *ui.Theme) string {
+	return fmt.Sprint(w.codeFont(), w.codeSize(), w.lineHeight(), w.settings.WordWrap, w.settings.ShowWhitespace, t.Dark, t.Accent)
 }
 
 // applyEditorOptions gives the editor the code font, the settings and the
 // theme the app's own colors make.
 func (w *window) applyEditorOptions(st *uieditor.State, t *ui.Theme) {
-	st.Font = ui.Font{Family: w.codeFont(), Size: w.codeSize()}
+	st.Font = uieditor.Font{Family: w.codeFont(), Size: w.codeSize()}
 	if size := w.codeSize(); size > 0 {
 		st.LineHeight = w.lineHeight() / size
 	} else {
@@ -789,12 +921,13 @@ func (w *window) applyEditorOptions(st *uieditor.State, t *ui.Theme) {
 	} else {
 		st.Whitespace = uieditor.WhitespaceSelection
 	}
-	st.Theme = editorTheme(paletteFor(t), t)
+	st.Theme = editorTheme(t)
+	st.Refresh()
 }
 
 // editorTheme colors the code editor with the app's own syntax colors, so
 // that a file's source reads as the diffs do.
-func editorTheme(pal *palette, t *ui.Theme) *uieditor.Theme {
+func editorTheme(t *ui.Theme) *uieditor.Theme {
 	th := uieditor.DefaultTheme(t)
 	th.Background = pal.codeBg
 	th.Text = pal.code
@@ -822,6 +955,36 @@ func editorTheme(pal *palette, t *ui.Theme) *uieditor.Theme {
 	set(uieditor.TokenInserted, highlight.Inserted)
 	set(uieditor.TokenDeleted, highlight.Deleted)
 	return th
+}
+
+// markdownCodeColors colors the code blocks of a document with the app's
+// own syntax colors.
+func markdownCodeColors() *md.CodeColors {
+	cc := md.DefaultCodeColors()
+	cc.Text = pal.code
+	set := func(k uieditor.TokenKind, class highlight.Class) {
+		cc.Tokens[k] = md.TokenStyle{Color: pal.syntax[class]}
+	}
+	set(uieditor.TokenKeyword, highlight.Keyword)
+	set(uieditor.TokenType, highlight.Type)
+	set(uieditor.TokenFunction, highlight.Function)
+	set(uieditor.TokenVariable, highlight.Plain)
+	set(uieditor.TokenProperty, highlight.Property)
+	set(uieditor.TokenConstant, highlight.LangConst)
+	set(uieditor.TokenNumber, highlight.Number)
+	set(uieditor.TokenString, highlight.String)
+	set(uieditor.TokenEscape, highlight.Escape)
+	set(uieditor.TokenRegexp, highlight.Regexp)
+	set(uieditor.TokenComment, highlight.Comment)
+	set(uieditor.TokenOperator, highlight.Keyword)
+	set(uieditor.TokenPunctuation, highlight.Plain)
+	set(uieditor.TokenTag, highlight.Tag)
+	set(uieditor.TokenAttribute, highlight.Attribute)
+	set(uieditor.TokenMeta, highlight.Preproc)
+	set(uieditor.TokenHeading, highlight.Heading)
+	set(uieditor.TokenInserted, highlight.Inserted)
+	set(uieditor.TokenDeleted, highlight.Deleted)
+	return cc
 }
 
 // fileFind opens the editor's find bar over the file, as ⌘F does in a code

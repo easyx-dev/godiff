@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 
 	"github.com/easyx-dev/godiff/tools/internal/project"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,9 +39,10 @@ func main() {
 		log.Fatal(err)
 	}
 	icon := ui.MustParseSVG(data)
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Image(c, icon).Size(float32(*size), float32(*size))
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Transparent))
+		ui.Image(icon).Style(s.Width(float32(*size)), s.Height(float32(*size)))
 	}, *size, *size, 1)
 
 	f, err := os.Create(out)

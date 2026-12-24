@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,7 +72,16 @@ func (w *window) openSettings() {
 	if s.UIFontSize != 0 {
 		w.settingsUISize = float64(s.UIFontSize)
 	}
+	w.settingsFontV.Set(w.settingsFont)
+	w.settingsSizeV.Set(w.settingsSize)
+	w.settingsLineV.Set(w.settingsLine)
+	w.settingsLangV.Set(w.settingsLang)
+	w.settingsWrapV.Set(w.settingsWrap)
+	w.settingsSpaceV.Set(w.settingsSpace)
+	w.settingsUIFontV.Set(w.settingsUIFont)
+	w.settingsUISizeV.Set(w.settingsUISize)
 	w.settingsOpen = true
+	w.settingsOpenV.Set(true)
 }
 
 // languageLabel names a language setting as the select shows it, and
@@ -105,58 +115,50 @@ const settingsControl = 300
 // settingsPage shows the settings page while it is open: the settings in a
 // form, grouped by what they change, with the actions at its foot.
 func (w *window) settingsPage(c *ui.Context) {
-	if !w.settingsOpen {
-		return
-	}
-	pal := paletteFor(c.Theme())
-	// The dialog keeps its actions in the window, however tall the type
-	// makes its fields.
-	_, h := c.Size()
-	ui.DialogBase(c, &w.settingsOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(colOverlay)
-		panel.Width(520).MaxHeight(h-64).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).
-			Shadow(0, 20, 60, 0, colShadow).Clip().Label(locales.SettingsTitle())
-		ui.Column(c).Children(func() {
-			ui.Text(c, locales.SettingsTitle()).FontSize(uiSize(17)).Padding(16, 18, 12)
-			ui.Scroll(c).MaxHeight(max(160, h-180)).Children(func() {
-				ui.Form(c, func() {
-					ui.Fieldset(c, locales.SettingsSectionAppearance(), func() {
-						w.settingsTheme(c, pal)
-						w.settingsSidebar(c, pal)
-						w.settingsLanguage(c, pal)
+	ui.DialogBase(w.settingsOpenV, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(colOverlay))
+		panel.Style(s.Width(520), s.MaxHeight(func() float32 { return c.Size().Get().Height - 64 }), s.Radius(16), s.Background(pal.headerBg), s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Shadow(s.BoxShadow{Y: 20, Blur: 60, Color: colShadow}), s.Overflow(s.Clip)).Label(locales.SettingsTitle())
+		ui.Column().Children(func() {
+			ui.Text(locales.SettingsTitle()).Style(s.FontSize(uiSize(17)), s.Padding(16, 18, 12))
+			ui.ScrollView().Style(s.MaxHeight(func() float32 { return max(160, c.Size().Get().Height-180) })).Children(func() {
+				ui.Form(func() {
+					ui.Fieldset(locales.SettingsSectionAppearance(), func() {
+						w.settingsTheme()
+						w.settingsSidebar()
+						w.settingsLanguage()
 					})
-					ui.Fieldset(c, locales.SettingsSectionDiff(), func() {
-						w.settingsLayout(c, pal)
-						settingsSwitch(c, locales.SettingsWordWrap(), &w.settingsWrap, func(on bool) {
+					ui.Fieldset(locales.SettingsSectionDiff(), func() {
+						w.settingsLayout()
+						settingsSwitch(locales.SettingsWordWrap(), w.settingsWrapV, func(on bool) {
 							cfg.Update(func(s *Settings) { s.WordWrap = on })
 						})
-						settingsSwitch(c, locales.SettingsShowWhitespace(), &w.settingsSpace, func(on bool) {
+						settingsSwitch(locales.SettingsShowWhitespace(), w.settingsSpaceV, func(on bool) {
 							cfg.Update(func(s *Settings) { s.ShowWhitespace = on })
 						})
 					})
-					ui.Fieldset(c, locales.SettingsSectionCode(), func() {
-						ui.Field(c, locales.SettingsUIFont(), func() { w.settingsUIFontInput(c) })
-						settingsNumber(c, locales.SettingsUIFontSize(), &w.settingsUISize, 11, 18, 1, func(v float64) {
+					ui.Fieldset(locales.SettingsSectionCode(), func() {
+						ui.Field(locales.SettingsUIFont(), func() { w.settingsUIFontInput() })
+						settingsNumber(locales.SettingsUIFontSize(), w.settingsUISizeV, 11, 18, 1, func(v float64) {
 							cfg.Update(func(s *Settings) { s.UIFontSize = int(math.Round(v)) })
 						})
-						ui.Field(c, locales.SettingsCodeFont(), func() { w.settingsFontInput(c) })
-						settingsNumber(c, locales.SettingsCodeFontSize(), &w.settingsSize, 12, 20, 1, func(v float64) {
+						ui.Field(locales.SettingsCodeFont(), func() { w.settingsFontInput() })
+						settingsNumber(locales.SettingsCodeFontSize(), w.settingsSizeV, 12, 20, 1, func(v float64) {
 							cfg.Update(func(s *Settings) { s.CodeFontSize = int(math.Round(v)) })
 						})
-						settingsNumber(c, locales.SettingsLineHeight(), &w.settingsLine, 12, 48, 1, func(v float64) {
+						settingsNumber(locales.SettingsLineHeight(), w.settingsLineV, 12, 48, 1, func(v float64) {
 							cfg.Update(func(s *Settings) { s.CodeLineHeight = float32(math.Round(v)) })
 						})
 					})
-				}).Padding(2, 18, 18)
+				}).Style(s.Padding(2, 18, 18))
 			})
-			ui.Row(c).Padding(12, 18, 14).Gap(8).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(pal.cardBorder).Children(func() {
-				if ui.Button(c, locales.SettingsOpenConfig()).Clicked() {
-					openConfig()
-				}
-				ui.Spacer(c)
-				if ui.PrimaryButton(c, locales.SettingsDone()).Clicked() {
+			ui.Row().Style(s.Padding(12, 18, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0),
+				s.BorderColor(pal.cardBorder)).Children(func() {
+				ui.Button(locales.SettingsOpenConfig()).OnClick(openConfig)
+				ui.Spacer()
+				ui.PrimaryButton(locales.SettingsDone()).OnClick(func() {
 					w.settingsOpen = false
-				}
+					w.settingsOpenV.Set(false)
+				})
 			})
 		})
 	})
@@ -170,28 +172,30 @@ type settingChoice struct {
 
 // settingsSegments puts a segmented control in a field, its segments the
 // same width. The choice shows from current, and choosing one takes it.
-func settingsSegments(c *ui.Context, pal *palette, label, current string, choices []settingChoice, choose func(string)) {
-	t := c.Theme()
-	choice := 0
+func settingsSegments(label, current string, choices []settingChoice, choose func(string)) {
+	initial := 0
 	for i, ch := range choices {
 		if ch.value == current {
-			choice = i
+			initial = i
 		}
 	}
-	ui.Field(c, label, func() {
-		seg := ui.SegmentedBase(c, &choice, len(choices))
-		seg.Track.Width(settingsControl).Padding(2).Gap(2).Radius(8).Background(colTrack).Label(label).
-			Children(func() {
-				for i, ch := range choices {
-					s := seg.Segment(i).Grow(1).Basis(0).MinWidth(0).Height(26).Radius(6).Center().
-						Label(ch.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
-					if i == choice {
-						s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
-					}
-					s.OnClick(func() { choose(ch.value) })
-					s.Children(func() { ui.Text(c, ch.name).FontSize(uiSize(13)).SingleLine() })
-				}
-			})
+	choice := ui.NewSignal(initial)
+	ui.Field(label, func() {
+		seg := ui.SegmentedBase(choice)
+		seg.Group.Style(s.Width(settingsControl), s.Padding(2), s.Gap(2), s.Radius(8), s.Background(colTrack)).Label(label).Children(func() {
+			for i, ch := range choices {
+				seg.Segment().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Checked(s.Background(s.Palette.Surface), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: colShadowSoft}), s.TextColor(s.Palette.Text)), s.Hover(s.Background(colChip))).Label(ch.name).Children(func() {
+					ui.Text(ch.name).Style(s.FontSize(uiSize(13)), s.SingleLine(true))
+				})
+				_ = i
+			}
+		})
+		ui.Watch(choice.Get, func(v, prev int) {
+			if v == prev || v < 0 || v >= len(choices) {
+				return
+			}
+			choose(choices[v].value)
+		})
 	})
 }
 
@@ -199,26 +203,27 @@ func settingsSegments(c *ui.Context, pal *palette, label, current string, choice
 // the user types in, and the stepper beside it, which steps by one and
 // steps again, faster, as it is held. What is typed applies once it is a
 // number in range, and shows in full once the field is left.
-func settingsNumber(c *ui.Context, label string, value *float64, lo, hi, step float64, set func(float64)) {
-	ui.Field(c, label, func() {
-		row := ui.Row(c).Gap(4).AlignItems(ui.Center)
-		text := ui.Local(row, "text", func() string { return formatNumber(*value) })
+func settingsNumber(label string, value *ui.Signal[float64], lo, hi, step float64, set func(float64)) {
+	ui.Field(label, func() {
+		row := ui.Row().Style(s.Gap(4), s.Align(s.Center))
 		row.Children(func() {
-			in := ui.TextInput(c, text).Width(52).TextAlign(ui.End)
-			if in.Changed() {
-				if v, err := strconv.ParseFloat(strings.TrimSpace(*text), 64); err == nil && v >= lo && v <= hi {
+			text := ui.NewSignal(formatNumber(value.Peek()))
+			in := ui.TextInput(text).Style(s.Width(52), s.TextAlign(s.End))
+			in.OnChange(func() {
+				if v, err := strconv.ParseFloat(strings.TrimSpace(text.Peek()), 64); err == nil && v >= lo && v <= hi {
 					set(v)
 				}
-			}
-			if !in.Focused() {
+			})
+			in.OnFocusLeave(func() {
 				// What the app set, or what was typed, shown in full.
-				*text = formatNumber(*value)
-			}
-			stepper := ui.Stepper(c, value, lo, hi, step).Label(label)
-			if stepper.Changed() {
-				set(*value)
-				*text = formatNumber(*value)
-			}
+				text.Set(formatNumber(value.Peek()))
+			})
+			stepper := ui.Stepper(value, lo, hi, step).Label(label)
+			stepper.OnChange(func() {
+				v := value.Peek()
+				set(v)
+				text.Set(formatNumber(v))
+			})
 		})
 	})
 }
@@ -231,66 +236,68 @@ func formatNumber(v float64) string {
 // settingsSwitch puts a switch in a field: its label names it, and a click
 // on the label turns it over. The value is the switch's own, written where
 // it says when it changes.
-func settingsSwitch(c *ui.Context, label string, value *bool, set func(bool)) {
-	ui.Field(c, label, func() {
-		if ui.Switch(c, value).Changed() {
-			set(*value)
-		}
+func settingsSwitch(label string, value *ui.Signal[bool], set func(bool)) {
+	ui.Field(label, func() {
+		sw := ui.Switch(value, label)
+		sw.OnChange(func() { set(value.Peek()) })
 	})
 }
 
 // settingsTheme chooses the appearance.
-func (w *window) settingsTheme(c *ui.Context, pal *palette) {
-	settingsSegments(c, pal, locales.ThemeName(), w.settings.Theme, []settingChoice{
+func (w *window) settingsTheme() {
+	settingsSegments(locales.ThemeName(), w.settings.Theme, []settingChoice{
 		{locales.SettingsThemeSystem(), "system"}, {locales.ThemeLight(), "light"}, {locales.ThemeDark(), "dark"},
 	}, func(theme string) { cfg.Update(func(s *Settings) { s.Theme = theme }) })
 }
 
 // settingsUIFontInput chooses the family of the interface.
-func (w *window) settingsUIFontInput(c *ui.Context) {
+func (w *window) settingsUIFontInput() {
 	opts := append([]string{locales.FontSystem()}, w.settingsUIFonts...)
-	if ui.Select(c, &w.settingsUIFont, opts).Width(settingsControl).Label(locales.SettingsUIFont()).Changed() {
-		family := w.settingsUIFont
+	sel := ui.Select(w.settingsUIFontV, opts).Style(s.Width(settingsControl)).Label(locales.SettingsUIFont())
+	sel.OnChange(func() {
+		family := w.settingsUIFontV.Peek()
 		if family == locales.FontSystem() {
 			family = ""
 		}
 		cfg.Update(func(s *Settings) { s.UIFontFamily = family })
-	}
+	})
 }
 
 // settingsFontInput chooses the family of the code.
-func (w *window) settingsFontInput(c *ui.Context) {
+func (w *window) settingsFontInput() {
 	opts := append([]string{locales.FontDefault()}, w.settingsFonts...)
-	if ui.Select(c, &w.settingsFont, opts).Width(settingsControl).Label(locales.SettingsCodeFont()).Changed() {
-		family := w.settingsFont
+	sel := ui.Select(w.settingsFontV, opts).Style(s.Width(settingsControl)).Label(locales.SettingsCodeFont())
+	sel.OnChange(func() {
+		family := w.settingsFontV.Peek()
 		if family == locales.FontDefault() {
 			family = ""
 		}
 		cfg.Update(func(s *Settings) { s.CodeFontFamily = family })
-	}
+	})
 }
 
 // settingsLayout chooses split or unified diffs.
-func (w *window) settingsLayout(c *ui.Context, pal *palette) {
-	settingsSegments(c, pal, locales.SettingsDiffLayout(), w.settings.DiffStyle, []settingChoice{
+func (w *window) settingsLayout() {
+	settingsSegments(locales.SettingsDiffLayout(), w.settings.DiffStyle, []settingChoice{
 		{locales.DiffSplit(), "split"}, {locales.DiffUnified(), "unified"},
 	}, func(style string) { cfg.Update(func(s *Settings) { s.DiffStyle = style }) })
 }
 
 // settingsLanguage chooses the language of the app.
-func (w *window) settingsLanguage(c *ui.Context, pal *palette) {
+func (w *window) settingsLanguage() {
 	options := []string{locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()}
-	ui.Field(c, locales.SettingsLanguage(), func() {
-		if ui.Select(c, &w.settingsLang, options).Width(settingsControl).Label(locales.SettingsLanguage()).Changed() {
-			lang := languageValue(w.settingsLang)
+	ui.Field(locales.SettingsLanguage(), func() {
+		sel := ui.Select(w.settingsLangV, options).Style(s.Width(settingsControl)).Label(locales.SettingsLanguage())
+		sel.OnChange(func() {
+			lang := languageValue(w.settingsLangV.Peek())
 			cfg.Update(func(s *Settings) { s.Language = lang })
-		}
+		})
 	})
 }
 
 // settingsSidebar chooses the side of the sidebar.
-func (w *window) settingsSidebar(c *ui.Context, pal *palette) {
-	settingsSegments(c, pal, locales.SettingsSidebar(), w.settings.SidebarPosition, []settingChoice{
+func (w *window) settingsSidebar() {
+	settingsSegments(locales.SettingsSidebar(), w.settings.SidebarPosition, []settingChoice{
 		{locales.SidebarLeft(), "left"}, {locales.SidebarRight(), "right"},
 	}, func(side string) { cfg.Update(func(s *Settings) { s.SidebarPosition = side }) })
 }

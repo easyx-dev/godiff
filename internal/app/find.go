@@ -2,9 +2,10 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/easyx-dev/godiff/internal/diff"
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // match is a line holding the query of the find bar, or a file whose path
@@ -57,6 +58,8 @@ func (w *window) updateMatches() {
 	q := strings.ToLower(strings.TrimSpace(key))
 	if q == "" {
 		w.match = 0
+		w.matchesV.Set(w.matches)
+		w.matchV.Set(0)
 		return
 	}
 	filter := strings.TrimSpace(w.filter)
@@ -88,17 +91,19 @@ func (w *window) updateMatches() {
 	if w.match >= len(w.matches) {
 		w.match = 0
 	}
+	w.matchesV.Set(w.matches)
+	w.matchV.Set(w.match)
 	w.buildTree()
-	w.rowsDirty = true
+	w.publishTree()
 }
 
 // activeMatch reports whether a line is the current match.
-func (w *window) activeMatch(f *fileState, s lineSide) bool {
-	if w.match < 0 || w.match >= len(w.matches) || s.index < 0 {
+func (w *window) activeMatch(f *fileState, ls lineSide) bool {
+	if w.match < 0 || w.match >= len(w.matches) || ls.index < 0 {
 		return false
 	}
 	m := w.matches[w.match]
-	return w.files[m.file] == f && m.hunk == s.hunk && m.line == s.index
+	return m.file >= 0 && m.file < len(w.files) && w.files[m.file] == f && m.hunk == ls.hunk && m.line == ls.index
 }
 
 // showMatch scrolls the current match into the middle of the surface.
@@ -107,25 +112,24 @@ func (w *window) showMatch() {
 		return
 	}
 	m := w.matches[w.match]
-	if w.rowsDirty {
-		w.buildRows()
-	}
+	w.publishRows()
 	for i := range w.rows {
 		r := &w.rows[i]
 		if int(r.file) != m.file {
 			continue
 		}
 		if m.hunk < 0 && r.kind == rowHeader {
-			w.list.ScrollTo(i, ui.Start)
+			w.scrollDiffTo(i, s.Start)
 			break
 		}
 		if r.kind == rowLine && r.hunk == m.hunk && (r.a == m.line || r.b == m.line) {
-			w.list.ScrollTo(i, ui.Center)
+			w.scrollDiffTo(i, s.Center)
 			break
 		}
 	}
-	w.current = m.file
+	w.setCurrent(m.file)
 	w.selectTreeFile(m.file)
+	w.revealedAt = time.Now()
 }
 
 // anchor is where j and k stop: a hunk of a file shown open.
@@ -137,9 +141,6 @@ type anchor struct {
 
 // anchors lists the hunks in the order they show.
 func (w *window) anchors() []anchor {
-	if w.rowsDirty {
-		w.buildRows()
-	}
 	var out []anchor
 	seen := map[[2]int]bool{}
 	for i := range w.rows {
@@ -169,6 +170,15 @@ func (w *window) anchors() []anchor {
 	return out
 }
 
+// visibleFirst returns the first row in view.
+func (w *window) visibleFirst() int {
+	if w.diffListEl == nil {
+		return 0
+	}
+	first, _ := w.diffListEl.Visible()
+	return first
+}
+
 // nextHunk moves the choice to the next (dir 1) or the previous (dir -1)
 // hunk, and selects its changed lines.
 func (w *window) nextHunk(dir int) {
@@ -185,7 +195,7 @@ func (w *window) nextHunk(dir int) {
 	if at >= 0 {
 		at = min(max(at+dir, 0), len(anchors)-1)
 	} else {
-		first, _ := w.list.Visible()
+		first := w.visibleFirst()
 		at = 0
 		if dir > 0 {
 			for i, a := range anchors {
@@ -204,21 +214,22 @@ func (w *window) nextHunk(dir int) {
 		}
 	}
 	a := anchors[at]
-	w.selFile, w.selHunk = a.file, a.hunk
+	w.setSelHunk(a.file, a.hunk)
+	w.publishRows()
 	if a.hunk < 0 {
-		w.list.ScrollTo(a.row, ui.Start)
+		w.scrollDiffTo(a.row, s.Start)
 	} else {
-		w.list.ScrollTo(a.row, ui.Center)
+		w.scrollDiffTo(a.row, s.Center)
 	}
-	w.current = a.file
-	w.revealedAt = w.now
+	w.setCurrent(a.file)
 	w.selectTreeFile(a.file)
+	w.revealedAt = time.Now()
 }
 
 // isSelectedLine reports whether a line is a changed line of the hunk
 // chosen with j and k.
-func (w *window) isSelectedLine(f *fileState, s lineSide) bool {
-	if s.hunk < 0 || int(s.hunk) != w.selHunk || s.kind == diff.Context || w.selFile < 0 || w.selFile >= len(w.files) {
+func (w *window) isSelectedLine(f *fileState, ls lineSide) bool {
+	if ls.hunk < 0 || int(ls.hunk) != w.selHunk || ls.kind == diff.Context || w.selFile < 0 || w.selFile >= len(w.files) {
 		return false
 	}
 	return w.files[w.selFile] == f

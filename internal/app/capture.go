@@ -69,28 +69,34 @@ func (w *window) debugSetup(setup string) {
 	// The Files tab on a file of the repository: its preview or its source,
 	// as ⟨file:README.md⟩.
 	if path, ok := strings.CutPrefix(setup, "file:"); ok {
-		w.tab, w.sidebarShown = 2, true
+		w.setTab(2)
+		w.setSidebarShown(true)
 		w.openFile(path)
 		return
 	}
 	switch setup {
 	case "unified":
-		w.settings.DiffStyle = "unified"
-		w.rowsDirty = true
+		s := w.settings
+		s.DiffStyle = "unified"
+		w.applySettings(s)
 	case "history":
-		w.tab = 1
+		w.setTab(1)
 	case "files":
-		w.tab, w.sidebarShown = 2, true
+		w.setTab(2)
+		w.setSidebarShown(true)
 	case "commit":
 		w.toggleCommit()
 	case "palette":
-		w.paletteOpen = true
+		w.paletteOpenAt(true)
 	case "find":
 		w.finding = true
+		w.findingV.Set(true)
 		w.query = "grip"
+		w.queryV.Set("grip")
 	case "wrap":
-		w.settings.WordWrap = true
-		w.rowsDirty = true
+		s := w.settings
+		s.WordWrap = true
+		w.applySettings(s)
 	}
 }
 

@@ -108,15 +108,16 @@ func buildMenu() *mygo.Menu {
 					return
 				}
 				w.finding = true
+				w.findingV.Set(true)
 			})},
 			{Label: locales.EditFilterFiles(), Accelerator: "CmdOrCtrl+P", Click: inWindow(func(w *window) { w.focusFilter() })},
 		}},
 		{Label: locales.MenuView(), Submenu: []*mygo.MenuItem{
-			{Label: locales.ViewCommandBar(), Accelerator: "CmdOrCtrl+K", Click: inWindow(func(w *window) { w.paletteOpen = !w.paletteOpen })},
+			{Label: locales.ViewCommandBar(), Accelerator: "CmdOrCtrl+K", Click: inWindow(func(w *window) { w.paletteOpenAt(!w.paletteOpenV.Peek()) })},
 			{Label: locales.ViewToggleSidebar(), Accelerator: "CmdOrCtrl+Shift+B", Click: inWindow(func(w *window) { w.toggleSidebar() })},
-			{Label: locales.ViewChanges(), Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 0, true })},
-			{Label: locales.ViewHistory(), Accelerator: "CmdOrCtrl+2", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 1, true })},
-			{Label: locales.ViewFiles(), Accelerator: "CmdOrCtrl+3", Click: inWindow(func(w *window) { w.tab, w.sidebarShown = 2, true })},
+			{Label: locales.ViewChanges(), Accelerator: "CmdOrCtrl+1", Click: inWindow(func(w *window) { w.setTab(0); w.setSidebarShown(true) })},
+			{Label: locales.ViewHistory(), Accelerator: "CmdOrCtrl+2", Click: inWindow(func(w *window) { w.setTab(1); w.setSidebarShown(true) })},
+			{Label: locales.ViewFiles(), Accelerator: "CmdOrCtrl+3", Click: inWindow(func(w *window) { w.setTab(2); w.setSidebarShown(true) })},
 			mygo.Separator(),
 			{Label: locales.ViewGroupFiles(), Submenu: []*mygo.MenuItem{
 				{Label: locales.GroupNotAtAll(), Click: inWindow(func(w *window) { w.setGrouping(groupNone) })},
@@ -159,7 +160,7 @@ func buildMenu() *mygo.Menu {
 		}},
 		{Role: mygo.RoleWindowMenu},
 		{Role: mygo.RoleHelp, Submenu: []*mygo.MenuItem{
-			{Label: locales.MenuKeyboardShortcuts(), Click: inWindow(func(w *window) { w.help = true })},
+			{Label: locales.MenuKeyboardShortcuts(), Click: inWindow(func(w *window) { w.setHelp(true) })},
 		}},
 	})
 	return appMenu

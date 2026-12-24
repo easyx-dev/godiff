@@ -48,7 +48,27 @@ type session struct {
 	viewed map[string]string
 }
 
+// mainState is what the main area of the review shows.
+type mainState uint8
+
+const (
+	mainFiles    mainState = iota // the Files tab's viewer
+	mainCommit                    // the commit view
+	mainError                     // the changes could not be read
+	mainThinking                  // the load takes long
+	mainWaiting                   // loading, nothing to show yet
+	mainEmpty                     // nothing to review
+	mainDiff                      // the review's rows
+)
+
 // window is the review of one project, shown as a tab of a frame.
+//
+// The fields hold the model: what the handlers and the loads change. The
+// signals next to them are what the views follow; where a field has a
+// signal beside it of the same name and a V suffix, a change goes through
+// the field's write method, which sets the signal too. Rows and the
+// other lists are published by their publish methods, after the fields
+// they are built from changed.
 type window struct {
 	// win is the native window of the frame, shared with its other
 	// projects; nil in tests, which have no window.
@@ -83,16 +103,16 @@ type window struct {
 	sidebarWidth float32
 	tab          int // 0 changes, 1 history, 2 files
 	filter       string
-	filterFocus  bool
-	treeList     ui.ListState
-	treeSel      string // the key of the row chosen
+	// focusHistory asks the history list to take the focus as it is made.
+	focusHistory bool
 	closedDirs   map[string]bool
 	treeItems    map[string]*treeNode
 	treeRoots    []string
+	treeSel      string // the key of the row chosen
 	history      []git.Commit
 	historyLimit int
 	historyMore  bool
-	historyList  ui.ListState
+	historySel   string // the key of the history row chosen: "local" or a hash
 	commitTimes  map[string]commitTime
 	// historyFilter filters the History tab, apart from the files'.
 	historyFilter  string
@@ -102,31 +122,25 @@ type window struct {
 	dragWidth float32
 
 	// The diff surface.
-	rows      []row
-	rowsDirty bool
-	list      ui.ListState
-	current   int // the file shown at the top of the surface
-	hscroll   map[string]float32
+	rows    []row
+	rev     uint32 // counts publishes of the rows, so that rows show anew
+	hscroll map[string]*ui.Signal[float32]
 	// hoverFile is the file whose lines the pointer is over, for the
-	// surface's horizontal scrolling; set as the rows are built.
+	// surface's horizontal scrolling; set as the pointer moves.
 	hoverFile  *fileState
 	revealedAt time.Time
-	now        time.Time
 	charW      float32
 	charKey    string
 	// The hunk chosen with j and k.
 	selFile, selHunk int
-	focusList        bool
-	focusedOnce      bool
-	focusHistory     bool
-	switchedAt       time.Time // when the source last changed, for GODIFF_DEBUG
-	debugPressed     bool
+	// focusList asks the review's list to take the focus as it is made.
+	focusList bool
+	// switchedAt is when the source last changed, for GODIFF_DEBUG.
+	switchedAt time.Time
 	// hold keeps the background work of tests in held, to run frames
 	// while it waits.
 	hold bool
 	held []func()
-	// typing is set while a field has the focus, whose keys are its own.
-	typing bool
 
 	// The Files tab: the files of the work tree, the viewer, and the
 	// changes by path, for the tree's status letters.
@@ -147,8 +161,6 @@ type window struct {
 	// The groups of the files: by kind.
 	groupPref groupMode
 	groups    []fileGroup
-	// regroupPending groups the files again as the next frame starts.
-	regroupPending bool
 
 	// Committing.
 	commitOpen     bool
@@ -160,15 +172,11 @@ type window struct {
 	commitOutput   string
 	commitDone     string // the hash committed
 	committedFiles int
-	commitFocus    bool
 
 	// The command bar.
 	paletteOpen  bool
 	paletteQuery string
 	paletteRow   int
-	paletteList  ui.ListState
-	// palettePointer is where the pointer was over the list.
-	palettePointer [2]float32
 
 	// The dialog opening a commit or a branch.
 	dialog      dialogKind
@@ -197,6 +205,78 @@ type window struct {
 	settingsUIFont  string // the interface's font family, or fontSystem
 	settingsUISize  float64
 	settingsUIFonts []string
+
+	// The signals the views follow, one per thing the view shows.
+	tabV            *ui.Signal[int]
+	sidebarShownV   *ui.Signal[bool]
+	sidebarWidthV   *ui.Signal[float32]
+	filterV         *ui.Signal[string]
+	filterFocusV    *ui.Signal[bool]
+	treeRowsV       *ui.Signal[[]treeRow]
+	treeSelV        *ui.Signal[string]
+	historyV        *ui.Signal[[]historyEntry]
+	historySelV     *ui.Signal[string]
+	historyMoreV    *ui.Signal[bool]
+	filterHistoryV  *ui.Signal[string]
+	branchV         *ui.Signal[string]
+	sourceV         *ui.Signal[source]
+	filesV          *ui.Signal[[]*fileState]
+	commitV         *ui.Signal[*git.Commit]
+	loadingV        *ui.Signal[bool]
+	loadErrV        *ui.Signal[error]
+	rowsV           *ui.Signal[[]row]
+	selFileV        *ui.Signal[int]
+	selHunkV        *ui.Signal[int]
+	currentV        *ui.Signal[int]
+	current         int
+	findingV        *ui.Signal[bool]
+	queryV          *ui.Signal[string]
+	matchesV        *ui.Signal[[]match]
+	matchV          *ui.Signal[int]
+	thinkingV       *ui.Signal[bool]
+	mainV           *ui.Memo[mainState]
+	commitOpenV     *ui.Signal[bool]
+	subjectV        *ui.Signal[string]
+	bodyV           *ui.Signal[string]
+	commitBusyV     *ui.Signal[bool]
+	commitErrV      *ui.Signal[string]
+	commitOutputV   *ui.Signal[string]
+	commitDoneV     *ui.Signal[string]
+	committedFilesV *ui.Signal[int]
+	commitPathsV    *ui.Signal[map[string]bool]
+	commitFilesV    *ui.Signal[[]commitFileItem]
+	groupingV       *ui.Signal[groupMode]
+	scopeV          *ui.Signal[[]scopeItem]
+	paletteOpenV    *ui.Signal[bool]
+	paletteQueryV   *ui.Signal[string]
+	paletteRowV     *ui.Signal[int]
+	paletteCmdsV    *ui.Signal[[]paletteItem]
+	dialogV         *ui.Signal[dialogKind]
+	dialogOpenV     *ui.Signal[bool]
+	dialogValueV    *ui.Signal[string]
+	dialogErrV      *ui.Signal[string]
+	dialogBusyV     *ui.Signal[bool]
+	helpV           *ui.Signal[bool]
+	settingsOpenV   *ui.Signal[bool]
+	settingsFontV   *ui.Signal[string]
+	settingsSizeV   *ui.Signal[float64]
+	settingsLineV   *ui.Signal[float64]
+	settingsLangV   *ui.Signal[string]
+	settingsWrapV   *ui.Signal[bool]
+	settingsSpaceV  *ui.Signal[bool]
+	settingsUIFontV *ui.Signal[string]
+	settingsUISizeV *ui.Signal[float64]
+
+	// The lists and scroll states the handlers act on.
+	paletteList       *ui.ListElement[paletteItem, int]
+	diffListEl        *ui.ListElement[row, rowKey]
+	diffScroll        *ui.ScrollState
+	treeList          *ui.ListElement[treeRow, string]
+	treeScroll        *ui.ScrollState
+	historyList       *ui.ListElement[historyEntry, string]
+	historyScroll     *ui.ScrollState
+	sideFilter        *ui.TextInputElement
+	sideFilterHistory *ui.TextInputElement
 }
 
 // newWindow makes the state of a window reviewing a source of a
@@ -204,20 +284,78 @@ type window struct {
 func newWindow(repo *git.Repo, src source) *window {
 	width, shown := state.Layout()
 	w := &window{
-		repo:         repo,
-		launch:       src,
-		source:       src,
-		settings:     cfg.Get(),
-		sidebarShown: shown,
-		sidebarWidth: width,
-		historyLimit: historyPage,
-		viewed:       state.Viewed(viewedKey(repo.Root, src)),
-		hscroll:      map[string]float32{},
-		closedDirs:   map[string]bool{},
-		commitTimes:  map[string]commitTime{},
-		reloaded:     map[string]bool{},
-		fileMatches:  map[int]bool{},
-		byPath:       map[string]*fileState{},
+		repo:            repo,
+		launch:          src,
+		source:          src,
+		settings:        cfg.Get(),
+		sidebarShown:    shown,
+		sidebarWidth:    width,
+		historyLimit:    historyPage,
+		viewed:          state.Viewed(viewedKey(repo.Root, src)),
+		closedDirs:      map[string]bool{},
+		commitTimes:     map[string]commitTime{},
+		reloaded:        map[string]bool{},
+		fileMatches:     map[int]bool{},
+		byPath:          map[string]*fileState{},
+		selFile:         -1,
+		selHunk:         -1,
+		tabV:            ui.NewSignal(0),
+		sidebarShownV:   ui.NewSignal(shown),
+		sidebarWidthV:   ui.NewSignal(width),
+		filterV:         ui.NewSignal(""),
+		filterFocusV:    ui.NewSignal(false),
+		treeRowsV:       ui.NewSignalFunc([]treeRow(nil), nil),
+		treeSelV:        ui.NewSignal(""),
+		historyV:        ui.NewSignalFunc([]historyEntry(nil), nil),
+		historySelV:     ui.NewSignal(""),
+		historyMoreV:    ui.NewSignal(false),
+		filterHistoryV:  ui.NewSignal(""),
+		branchV:         ui.NewSignal(""),
+		sourceV:         ui.NewSignal(src),
+		filesV:          ui.NewSignalFunc([]*fileState(nil), nil),
+		commitV:         ui.NewSignal[*git.Commit](nil),
+		loadingV:        ui.NewSignal(false),
+		loadErrV:        ui.NewSignal[error](nil),
+		rowsV:           ui.NewSignalFunc([]row(nil), nil),
+		selFileV:        ui.NewSignal(-1),
+		selHunkV:        ui.NewSignal(-1),
+		currentV:        ui.NewSignal(0),
+		findingV:        ui.NewSignal(false),
+		queryV:          ui.NewSignal(""),
+		matchesV:        ui.NewSignalFunc([]match(nil), nil),
+		matchV:          ui.NewSignal(0),
+		thinkingV:       ui.NewSignal(false),
+		commitOpenV:     ui.NewSignal(false),
+		subjectV:        ui.NewSignal(""),
+		bodyV:           ui.NewSignal(""),
+		commitBusyV:     ui.NewSignal(false),
+		commitErrV:      ui.NewSignal(""),
+		commitOutputV:   ui.NewSignal(""),
+		commitDoneV:     ui.NewSignal(""),
+		committedFilesV: ui.NewSignal(0),
+		commitPathsV:    ui.NewSignalFunc(map[string]bool{}, nil),
+		commitFilesV:    ui.NewSignalFunc([]commitFileItem(nil), nil),
+		groupingV:       ui.NewSignal(groupNone),
+		scopeV:          ui.NewSignalFunc([]scopeItem(nil), nil),
+		paletteOpenV:    ui.NewSignal(false),
+		paletteQueryV:   ui.NewSignal(""),
+		paletteRowV:     ui.NewSignal(0),
+		paletteCmdsV:    ui.NewSignalFunc([]paletteItem(nil), nil),
+		dialogV:         ui.NewSignal(dialogNone),
+		dialogOpenV:     ui.NewSignal(false),
+		dialogValueV:    ui.NewSignal(""),
+		dialogErrV:      ui.NewSignal(""),
+		dialogBusyV:     ui.NewSignal(false),
+		helpV:           ui.NewSignal(false),
+		settingsOpenV:   ui.NewSignal(false),
+		settingsFontV:   ui.NewSignal(""),
+		settingsSizeV:   ui.NewSignal[float64](0),
+		settingsLineV:   ui.NewSignal[float64](0),
+		settingsLangV:   ui.NewSignal(""),
+		settingsWrapV:   ui.NewSignal(false),
+		settingsSpaceV:  ui.NewSignal(false),
+		settingsUIFontV: ui.NewSignal(""),
+		settingsUISizeV: ui.NewSignal[float64](0),
 		browse: browseState{
 			row:     -1,
 			open:    map[string]bool{},
@@ -225,13 +363,24 @@ func newWindow(repo *git.Repo, src source) *window {
 			isDir:   map[string]bool{},
 			ignored: map[string]bool{},
 		},
-		selFile: -1,
-		selHunk: -1,
+		diffScroll:    ui.NewScrollState(),
+		treeScroll:    ui.NewScrollState(),
+		historyScroll: ui.NewScrollState(),
 	}
 	w.dragWidth = w.sidebarWidth
-	w.list.Key = func(i int) any { return w.key(&w.rows[i]) }
-	w.list.Header = func(i int) bool { return w.rows[i].kind == rowHeader }
+	w.hscroll = map[string]*ui.Signal[float32]{}
+	w.browse.init()
 	return w
+}
+
+// hscrollAt returns the horizontal scroll signal of a file's rows.
+func (w *window) hscrollAt(path string) *ui.Signal[float32] {
+	if v, ok := w.hscroll[path]; ok {
+		return v
+	}
+	v := ui.NewSignal[float32](0)
+	w.hscroll[path] = v
+	return v
 }
 
 // windowTitle is "<repository>[/<source>] · Godiff".
@@ -257,12 +406,15 @@ func shortHash(h string) string {
 func (w *window) applySettings(s Settings) {
 	old := w.settings
 	w.settings = s
+	settingsV.Set(s)
 	if old.ShowWhitespace != s.ShowWhitespace {
 		w.load()
 	}
 	if old.DiffStyle != s.DiffStyle || old.WordWrap != s.WordWrap || old.CodeFontSize != s.CodeFontSize ||
 		old.CodeFontFamily != s.CodeFontFamily || old.CodeLineHeight != s.CodeLineHeight {
-		w.rowsDirty = true
+		w.charKey = ""
+		w.publishRows()
+		w.publishTree()
 	}
 }
 
@@ -281,7 +433,7 @@ func (w *window) background(fn func()) {
 	go fn()
 }
 
-// update runs fn on the main thread, then draws a frame.
+// update runs fn on the main thread, where signals are written.
 func (w *window) update(fn func()) {
 	if w.win == nil {
 		fn()
@@ -300,13 +452,7 @@ func (w *window) update(fn func()) {
 	w.win.Update(fn)
 }
 
-func (w *window) invalidate() {
-	if w.win != nil {
-		w.win.Invalidate()
-	}
-}
-
-func (w *window) split() bool { return w.settings.DiffStyle != "unified" }
+func (w *window) split() bool { return settingsV.Peek().DiffStyle != "unified" }
 
 // splitFile reports whether a file shows side by side: files that are
 // all new or all gone show in one column.
@@ -329,17 +475,14 @@ func (w *window) setSource(src source) {
 		log.Printf("switch to %+v", src)
 		go probeMainThread(time.Second)
 	}
-	w.commitOpen = false
-	// The review takes the focus as the window opens only: the user, who
-	// chose this source, keeps the focus where they put it, as on the
-	// history.
-	w.focusedOnce = true
+	w.toggleCommitOpen(false)
 	w.switchTo(src)
 	if src.kind == sourceCommit {
 		for i := range w.history {
 			if w.history[i].Hash == src.ref {
 				c := w.history[i]
 				w.commit = &c
+				w.commitV.Set(&c)
 			}
 		}
 	}
@@ -365,17 +508,30 @@ func (w *window) switchTo(src source) {
 		}
 	}
 	w.source = src
+	w.sourceV.Set(src)
 	w.files, w.rows, w.commit, w.groups = nil, nil, nil, nil
 	w.byPath = map[string]*fileState{}
+	w.publishFiles()
 	// The tree refers to the files by their index: it goes with them.
 	w.buildTree()
 	w.loadErr = nil
+	w.loadErrV.Set(nil)
 	w.place = nil
-	w.list = ui.ListState{Key: w.list.Key, Header: w.list.Header}
 	w.selFile, w.selHunk = -1, -1
-	w.finding, w.query = false, ""
-	w.hscroll = map[string]float32{}
+	w.selFileV.Set(-1)
+	w.selHunkV.Set(-1)
+	w.finding = false
+	w.findingV.Set(false)
+	w.query = ""
+	w.queryV.Set("")
+	w.matchesFor = ""
+	w.hscroll = map[string]*ui.Signal[float32]{}
 	w.current = 0
+	w.currentV.Set(0)
+	w.publishRows()
+	w.publishTree()
+	// The other source starts at its top, not where this one scrolled.
+	w.diffScroll.ScrollTo(0, 0)
 	if w.win != nil {
 		w.win.SetTitle(windowTitle(w.repo.Root, src))
 	}
@@ -394,9 +550,11 @@ func (w *window) load() {
 	src := w.source
 	opts := git.Options{ShowWhitespace: w.settings.ShowWhitespace}
 	w.loading = true
+	w.loadingV.Set(true)
 	w.loadStart = time.Now()
 	started := w.loadStart
 	w.loadErr = nil
+	w.loadErrV.Set(nil)
 	w.genA.Store(int64(gen))
 	// A submodule checked out since the window opened is read this time.
 	w.subReposMu.Lock()
@@ -490,10 +648,14 @@ func (w *window) load() {
 				return
 			}
 			w.loading = false
+			w.loadingV.Set(false)
 			w.loadErr = err
+			w.loadErrV.Set(err)
 			w.branch = branch
+			w.branchV.Set(branch)
 			if err == nil {
 				w.commit = commit
+				w.commitV.Set(commit)
 			}
 			w.base = base
 			if sig != "" {
@@ -509,11 +671,11 @@ func (w *window) load() {
 			if !w.loadedOnce && len(files) == 0 && src.kind != sourceCommit {
 				// Nothing to review: the history shows instead, and takes
 				// the keys in place of the review.
-				w.tab = 1
+				w.setTab(1)
 				w.focusHistory = w.sidebarShown
-				w.focusedOnce = true
 			}
 			w.loadedOnce = true
+			w.publishRows()
 			if err == nil {
 				var rest []*fileState
 				for _, f := range w.files {
@@ -687,7 +849,8 @@ func (w *window) setViewed(f *fileState, viewed bool) {
 		go state.SetViewed(key, f.Path, fp)
 	}
 	f.collapsed = viewed
-	w.rowsDirty = true
+	w.publishRows()
+	w.publishTree()
 }
 
 // maxContent is the size of the files whose contents are loaded.
@@ -944,7 +1107,7 @@ func (w *window) loadContents(gen int, oldRev, newRev string, files []*fileState
 			for i := range done {
 				done[i].apply()
 			}
-			w.rowsDirty = true
+			w.publishRows()
 		})
 	}
 	tick := time.NewTicker(60 * time.Millisecond)
@@ -1006,7 +1169,9 @@ func (w *window) loadHistory() {
 		w.update(func() {
 			w.history = commits
 			w.historyMore = len(commits) >= limit
+			w.historyMoreV.Set(w.historyMore)
 			w.historyLoading = false
+			w.publishHistory()
 		})
 	})
 }
@@ -1126,10 +1291,10 @@ type place struct {
 // capturePlace remembers where the surface is, before a reload replaces
 // the rows around it.
 func (w *window) capturePlace() {
-	if w.rowsDirty {
-		w.buildRows()
+	if w.diffListEl == nil {
+		return
 	}
-	first, last := w.list.Visible()
+	first, last := w.diffListEl.Visible()
 	if last < first {
 		return
 	}
@@ -1174,10 +1339,6 @@ func rowNumbers(r *row, f *fileState) (int, int) {
 func (w *window) restorePlace() {
 	p := w.place
 	if p == nil {
-		return
-	}
-	if w.rowsDirty {
-		// The reloaded rows are not built yet.
 		return
 	}
 	w.place = nil
@@ -1227,15 +1388,15 @@ func (w *window) restorePlace() {
 	}
 	switch {
 	case line >= 0:
-		w.list.ScrollTo(line, ui.Start)
+		w.scrollDiffTo(line, 0) // s.Start
 	case near >= 0:
-		w.list.ScrollTo(near, ui.Start)
+		w.scrollDiffTo(near, 0)
 	case header >= 0:
-		w.list.ScrollTo(header, ui.Start)
+		w.scrollDiffTo(header, 0)
 	default:
 		return
 	}
-	w.current = file
+	w.setCurrent(file)
 }
 
 // openInEditor opens a file of the repository in the user's editor, at a

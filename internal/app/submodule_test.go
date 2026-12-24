@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/easyx-dev/godiff/internal/diff"
+	"github.com/egoist/mygo/ui"
 )
 
 // submoduleRepo makes a repository with a committed submodule at sub, and
@@ -107,6 +108,7 @@ func TestSubmoduleCommitChange(t *testing.T) {
 	}
 	// Committing stages the submodule's gitlink, not its own files.
 	w.subject = "Update the submodule"
+	w.subjectV.Set(w.subject)
 	w.makeCommit()
 	if w.commitDone == "" {
 		t.Fatalf("not committed: %s %s", w.commitErr, w.commitOutput)
@@ -303,7 +305,7 @@ func TestSubmoduleTree(t *testing.T) {
 	if !ok {
 		t.Fatalf("no submodule row; texts %q", tt.Texts())
 	}
-	tt.ClickAt(box.X+4, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + 4, Y: box.Y + box.H/2})
 	tt.Frame()
 	if w.treeSel != "f:sub" || !w.closedDirs["f:sub"] {
 		t.Errorf("chosen %q, closed %v", w.treeSel, w.closedDirs["f:sub"])
@@ -317,7 +319,7 @@ func TestSubmoduleTree(t *testing.T) {
 	if !ok {
 		t.Fatalf("the submodule's row is gone; texts %q", tt.Texts())
 	}
-	tt.ClickAt(box.X+4, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + 4, Y: box.Y + box.H/2})
 	tt.Frame()
 	if w.closedDirs["f:sub"] {
 		t.Error("the submodule's row did not open again")
@@ -339,7 +341,7 @@ func TestSubmoduleTree(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row for the submodule's own change; texts %q", tt.Texts())
 	}
-	tt.ClickAt(box.X+4, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + 4, Y: box.Y + box.H/2})
 	tt.Frame()
 	if w.files[w.current].Path != "sub/f.txt" {
 		t.Errorf("choosing the submodule's own file showed %s", w.files[w.current].Path)

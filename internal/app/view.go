@@ -11,143 +11,197 @@ import (
 
 	"github.com/easyx-dev/godiff/internal/git"
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (w *window) view(c *ui.Context) {
+// view shows the window: the sidebar, the toolbar and the main area, and
+// the overlays over them.
+func (w *window) view() {
+	c := ui.Current()
 	applyUIType(c)
+	// The sidebar's tab control writes the signal: the model's tab follows
+	// it, as for the source it shows.
+	ui.Watch(w.tabV.Get, func(tab, _ int) {
+		if w.tab != tab {
+			w.tab = tab
+		}
+	})
 	if debugFrames {
 		start := time.Now()
 		defer func() {
 			d := time.Since(start)
-			if since := start.Sub(w.switchedAt); since < 3*time.Second {
-				log.Printf("frame %v after the switch: view %v (files %d, rows %d, loading %v)", since, d, len(w.files), len(w.rows), w.loading)
+			if since := time.Since(w.switchedAt); since < 3*time.Second {
+				log.Printf("mount %v after the switch: view %v (files %d, rows %d, loading %v)", since, d, len(w.files), len(w.rows), w.loading)
 			} else if d > 4*time.Millisecond {
-				log.Printf("slow view: %v (rows %d)", d, len(w.rows))
+				log.Printf("slow mount: %v (rows %d)", d, len(w.rows))
 			}
 		}()
 	}
-	t := c.Theme()
-	pal := paletteFor(t)
-	w.now = c.Now()
-	if w.regroupPending {
-		w.regroupPending = false
-		w.regroup()
-	}
+	w.mainV = ui.NewMemo(w.computeMain)
 	// The find bar's matches are found before the toolbar builds, which
 	// shows how many there are.
 	if len(w.files) > 0 && w.loadErr == nil && w.query != w.matchesFor && (w.finding || w.matchesFor != "") {
 		w.updateMatches()
+		w.publishRows()
 	}
+	// Thinking: a load that takes long shows that it does.
+	ui.Watch(func() bool { return w.loadingV.Get() && len(w.filesV.Get()) == 0 }, func(waiting, _ bool) {
+		if !waiting {
+			w.thinkingV.Set(false)
+			return
+		}
+		c.After(thinkingDelay, func() {
+			if w.loadingV.Peek() && len(w.filesV.Peek()) == 0 {
+				w.thinkingV.Set(true)
+			}
+		})
+	})
 	// On macOS, the window shows the sidebar's material where nothing is
 	// drawn. Elsewhere it would show black, as under the translucent edge
 	// of the sidebar, so the sidebar's color is drawn there instead. The
 	// root's tracking reaches every text of the interface.
-	c.Root().Background(w.sidebarBg(t)).LetterSpacing(textSpacing)
+	c.Root().Style(s.Background(w.sidebarBg()), s.LetterSpacing(textSpacing))
 
-	reviewBuilt := false
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		right := w.settings.SidebarPosition == "right"
-		if w.sidebarShown && !right {
-			w.sidebar(c)
-			w.sidebarResizer(c, pal)
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Background(pal.appBg).Children(func() {
-			w.toolbar(c, pal)
-			reviewBuilt = w.mainArea(c, pal)
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.DynamicOn(func() bool { return settingsV.Get().SidebarPosition == "right" }, func(right bool) {
+			ui.Show(func() bool { return w.sidebarShownV.Get() }, func() {
+				if !right {
+					w.sidebar(c)
+					w.sidebarResizer(c)
+				}
+			})
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Background(pal.appBg)).Children(func() {
+				w.toolbar(c)
+				w.mainArea(c)
+			})
+			ui.Show(func() bool { return w.sidebarShownV.Get() }, func() {
+				if right {
+					w.sidebarResizer(c)
+					w.sidebar(c)
+				}
+			})
 		})
-		if w.sidebarShown && right {
-			w.sidebarResizer(c, pal)
-			w.sidebar(c)
-		}
 	})
-	w.shortcuts(c, reviewBuilt)
+	w.shortcuts(c)
 	w.palette(c)
 	w.sourceDialog(c)
 	w.shortcutsHelp(c)
 	w.settingsPage(c)
-	if !w.focusedOnce && reviewBuilt {
-		// The review takes the keys as the window opens.
-		w.focusedOnce = true
-		w.focusList = true
-	}
-	if w.focusList && w.list.Focus(c) {
-		w.focusList = false
-	}
 }
 
-// debugFrames logs the views that take long to build.
+// computeMain is what the main area shows, from the state of the window.
+func (w *window) computeMain() mainState {
+	if w.tabV.Get() == 2 {
+		return mainFiles
+	}
+	if w.commitOpenV.Get() && w.sourceV.Get().kind == sourceWorkingTree {
+		return mainCommit
+	}
+	if w.loadErrV.Get() != nil {
+		return mainError
+	}
+	if w.loadingV.Get() && len(w.filesV.Get()) == 0 {
+		if w.thinkingV.Get() {
+			return mainThinking
+		}
+		return mainWaiting
+	}
+	if len(w.filesV.Get()) == 0 || len(w.rowsV.Get()) == 0 {
+		return mainEmpty
+	}
+	return mainDiff
+}
+
+// debugFrames logs the mounts that take long.
 var debugFrames = os.Getenv("GODIFF_DEBUG") != ""
 
-// tabBarShown reports whether the frame draws the tab bar above the review.
+// tabBarShown reports whether the frame draws the tab bar above the
+// review.
 func (w *window) tabBarShown() bool {
-	return w.frame != nil && w.frame.tabBarNeeded()
+	if w.frame == nil {
+		return false
+	}
+	return !w.frame.soloV.Get() || len(w.frame.tabsV.Get()) > 1
 }
 
 // toolbar is the bar along the top of the review, which drags the window.
-func (w *window) toolbar(c *ui.Context, pal *palette) {
-	t := c.Theme()
+func (w *window) toolbar(c *ui.Context) {
 	// The traffic lights sit along the top, in the sidebar where it is on
 	// the left, or else in this bar.
-	bar := c.TitleBar()
-	sidebarRight := w.sidebarShown && w.settings.SidebarPosition == "right"
-	left := float32(14)
-	if !w.sidebarShown || sidebarRight {
-		left = bar.Left + 8
-	}
-	right := float32(12)
-	if !sidebarRight {
-		right += bar.Right
-	}
-	ui.Row(c).Height(titleBarHeight(c)).AlignItems(ui.Center).Padding(0, right, 0, left).Gap(8).Shrink(0).DragWindow().
-		BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Background(pal.headerBg.Alpha(0.6)).Children(func() {
-		if !w.sidebarShown {
-			w.sidebarToggle(c)
+	leftPad := func() float32 {
+		bar := c.TitleBar().Get()
+		sidebarRight := w.sidebarShownV.Get() && settingsV.Get().SidebarPosition == "right"
+		if !w.sidebarShownV.Get() || sidebarRight {
+			return bar.Left + 8
 		}
-		if w.tabBarShown() {
-			// The projects' tabs take the place of the repository's name,
-			// each with the branch it reviews.
-			w.frame.tabs(c)
-		} else {
-			// The repository: its name, where it is, and its branch.
-			ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Tooltip(w.repo.Root).Children(func() {
-				ui.Text(c, filepath.Base(w.repo.Root)).FontSize(uiSize(14)).SingleLine()
-				ui.Text(c, filepath.Dir(abbreviateHome(w.repo.Root))).FontSize(uiSize(12)).TextColor(t.TextMuted).SingleLine()
-			})
-			if w.branch != "" {
-				chip(c, pal, iconBranch, w.branch, t.TextMuted).Tooltip(locales.BranchTooltip(w.branch))
+		return 14
+	}
+	rightPad := func() float32 {
+		bar := c.TitleBar().Get()
+		sidebarRight := w.sidebarShownV.Get() && settingsV.Get().SidebarPosition == "right"
+		right := float32(12)
+		if !sidebarRight {
+			right += bar.Right
+		}
+		return right
+	}
+	ui.Row().Style(s.Height(titleBarHeight()), s.Align(s.Center), s.Padding(func() s.Edges { return s.Pad(0, rightPad(), 0, leftPad()) }), s.Gap(8),
+		s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.cardBorder),
+		s.Background(pal.headerBg.Alpha(0.6))).DragWindow().Children(func() {
+		ui.Show(func() bool { return !w.sidebarShownV.Get() }, func() { w.sidebarToggle() })
+		ui.DynamicOn(w.tabBarShown, func(shown bool) {
+			if shown && w.frame != nil {
+				// The projects' tabs take the place of the repository's name,
+				// each with the branch it reviews.
+				w.frame.tabs(c)
+				return
 			}
-		}
-		switch w.source.kind {
-		case sourceCommit:
-			label := shortHash(w.source.ref)
-			chip(c, pal, iconCommit, label, pal.ref).Font(w.codeFont()).Tooltip(w.source.ref)
-		case sourceBranch:
-			chip(c, pal, iconBranch, locales.BranchCompare(w.source.ref), pal.ref)
-		}
-		if w.loading && len(w.files) > 0 {
-			ui.Spinner(c).Label(locales.Loading()).Size(14, 14)
-		}
-		ui.Spacer(c)
-		if !w.commitOpen {
+			// The repository: its name, where it is, and its branch.
+			ui.Column().Style(s.Gap(1), s.Shrink(1), s.MinWidth(0)).Tooltip(w.repo.Root).Children(func() {
+				ui.Text(filepath.Base(w.repo.Root)).Style(s.FontSize(uiSize(14)), s.SingleLine(true))
+				ui.Text(filepath.Dir(abbreviateHome(w.repo.Root))).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			ui.Show(func() bool { return w.branchV.Get() != "" }, func() {
+				ui.DynamicOn(w.branchV.Get, func(br string) {
+					chip(iconBranch, br, s.Palette.TextMuted).Tooltip(locales.BranchTooltip(br))
+				})
+			})
+		})
+		ui.DynamicOn(w.sourceV.Get, func(src source) {
+			switch src.kind {
+			case sourceCommit:
+				chip(iconCommit, shortHash(src.ref), pal.ref).Style(s.Font(w.codeFont())).Tooltip(src.ref)
+			case sourceBranch:
+				chip(iconBranch, locales.BranchCompare(src.ref), pal.ref)
+			}
+		})
+		ui.Show(func() bool { return w.loadingV.Get() && len(w.filesV.Get()) > 0 }, func() {
+			ui.Spinner().Style(s.Width(14), s.Height(14)).Label(locales.Loading())
+		})
+		ui.Spacer()
+		ui.Show(func() bool { return !w.commitOpenV.Get() }, func() {
 			// The find field takes the place of its button, the refresh,
 			// the grouping and the layout. The Files tab reads one file
 			// rather than the diffs, so only the refresh is its own.
-			if w.tab != 2 {
-				if w.finding {
-					w.findField(c)
-				} else if iconButton(c, iconSearch, locales.FindInDiffsTip()).Clicked() {
-					w.finding = true
-				}
-			}
-			if iconButton(c, iconRefresh, locales.RefreshChangesTip()).Clicked() {
-				w.refresh()
-			}
-			if w.tab != 2 {
-				w.groupControl(c, pal)
-				w.layoutControl(c, pal)
-			}
-		}
+			ui.Show(func() bool { return w.tabV.Get() != 2 }, func() {
+				ui.DynamicOn(w.findingV.Get, func(finding bool) {
+					if finding {
+						w.findField(c)
+						return
+					}
+					iconButton(iconSearch, locales.FindInDiffsTip()).OnClick(func() {
+						w.finding = true
+						w.findingV.Set(true)
+					})
+				})
+			})
+			iconButton(iconRefresh, locales.RefreshChangesTip()).OnClick(func() { w.refresh() })
+			ui.Show(func() bool { return w.tabV.Get() != 2 }, func() {
+				w.groupControl(c)
+				w.layoutControl(c)
+			})
+		})
 	})
 }
 
@@ -155,59 +209,42 @@ func (w *window) toolbar(c *ui.Context, pal *palette) {
 // matches there are, and the buttons moving between them. It takes the
 // focus as it opens.
 func (w *window) findField(c *ui.Context) {
-	t := c.Theme()
 	// It shrinks before the controls beside it are pushed out of the
 	// window, as the sidebar leaves little of a narrow one.
-	box := ui.Row(c).Height(28).Width(268).Shrink(1).MinWidth(120).Padding(0, 5, 0, 8).Gap(5).Radius(7).Background(colField)
-	// The field's state goes as it closes, opening anew with the focus.
-	opening := ui.Local(box, "find-opened", func() bool { return true })
+	box := ui.Row().Style(s.Height(28), s.Width(268), s.Shrink(1), s.MinWidth(120), s.Padding(0, 5, 0, 8), s.Gap(5), s.Radius(7),
+		s.Background(colField), s.FocusWithin(s.Shadow(s.BoxShadow{Spread: 3, Color: s.Palette.Focus.Alpha(0.45)})))
 	box.Children(func() {
-		ui.Icon(c, iconSearch).FontSize(uiSize(14)).TextColor(t.TextMuted)
-		in := ui.TextInputBase(c, &w.query).Placeholder(locales.FindInDiffs()).Label(locales.FindInDiffs()).
-			FontSize(13).Grow(1).MinWidth(0)
-		if *opening {
-			*opening = false
-			in.Focus()
-		}
-		if in.Focused() {
-			box.Shadow(0, 0, 0, 3, t.Focus.Alpha(0.45))
-			w.typing = true
-		}
-		if in.Changed() {
+		ui.Icon(iconSearch).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted))
+		in := ui.TextInputBase(w.queryV).Placeholder(locales.FindInDiffs())
+		in.OnChange(func() {
 			// A new query starts at its first match.
+			w.query = w.queryV.Peek()
 			w.match = 0
+			w.matchV.Set(0)
+			w.updateMatches()
 			w.showMatch()
-		}
-		if in.Submitted() {
-			w.stepMatch(1)
-		}
-		if q := strings.TrimSpace(w.query); q != "" {
-			label := locales.FindNoMatches()
-			if len(w.matches) > 0 {
-				label = fmt.Sprintf("%d/%d", w.match+1, len(w.matches))
-			}
-			ui.Text(c, label).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(t.TextMuted).Shrink(0)
-		}
+		})
+		in.OnSubmit(func() { w.stepMatch(1) })
+		in.Style(s.FontSize(13), s.Grow(1), s.MinWidth(0)).Label(locales.FindInDiffs()).AutoFocus()
+		ui.Show(func() bool { return strings.TrimSpace(w.queryV.Get()) != "" }, func() {
+			ui.Text(func() string {
+				label := locales.FindNoMatches()
+				if n := len(w.matchesV.Get()); n > 0 {
+					label = fmt.Sprintf("%d/%d", w.matchV.Get()+1, n)
+				}
+				return label
+			}).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		})
 		nav := func(svg *ui.SVG, tip string, d int) {
-			b := ui.ButtonBase(c).Size(22, 22).Radius(5).Center().Label(tip).Tooltip(tip).TextColor(t.TextMuted)
-			if len(w.matches) > 0 {
-				b.Cursor(ui.CursorPointer)
-			} else {
-				b.Disabled(true)
-			}
-			if b.Hovered() && len(w.matches) > 0 {
-				b.Background(colHoverSoft)
-			}
-			b.Children(func() { ui.Icon(c, svg).FontSize(uiSize(13)) })
-			if b.Clicked() {
-				w.stepMatch(d)
-			}
+			b := ui.ButtonBase().Style(s.Width(22), s.Height(22), s.Radius(5), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Hover(s.Background(colHoverSoft))).Label(tip).Tooltip(tip).Disabled(func() bool { return len(w.matchesV.Get()) == 0 })
+			b.OnClick(func() { w.stepMatch(d) })
+			b.Children(func() { ui.Icon(svg).Style(s.FontSize(uiSize(13))) })
 		}
 		nav(iconArrowUp, locales.FindPreviousTip(), -1)
 		nav(iconArrowDown, locales.FindNextTip(), 1)
-		if iconButton(c, iconClose, locales.FindCloseTip()).Size(22, 22).Clicked() {
-			w.closeFind()
-		}
+		iconButton(iconClose, locales.FindCloseTip()).Style(s.Width(22), s.Height(22), s.FontSize(0)).OnClick(w.closeFind)
+		// Escape closes the find field.
+		ui.Shortcut(0, ui.KeyEscape, w.closeFind)
 	})
 }
 
@@ -217,172 +254,200 @@ func (w *window) stepMatch(d int) {
 		return
 	}
 	w.match = (w.match + d + len(w.matches)) % len(w.matches)
+	w.matchV.Set(w.match)
 	w.showMatch()
 }
 
 // closeFind closes the find bar, and shows every file again.
 func (w *window) closeFind() {
 	w.finding = false
+	w.findingV.Set(false)
 	w.query, w.match = "", 0
-	w.rowsDirty = true
+	w.queryV.Set("")
+	w.matchV.Set(0)
+	w.publishRows()
+	w.publishTree()
 }
 
 // chip is a label in a pill, as the branch.
-func chip(c *ui.Context, pal *palette, svg *ui.SVG, label string, color ui.Color) ui.Element {
-	return ui.Row(c).Gap(5).Padding(3, 8).Radius(12).Background(colChip).
-		Border(1, colChipBorder).TextColor(color).Shrink(1).MinWidth(0).MaxWidth(240).Children(func() {
-		ui.Icon(c, svg).FontSize(uiSize(13))
-		ui.Text(c, label).FontSize(uiSize(13)).SingleLine()
+func chip(svg *ui.SVG, label string, color s.Color) ui.Element {
+	return ui.Row().Style(s.Gap(5), s.Padding(3, 8), s.Radius(12), s.Background(colChip),
+		s.BorderWidth(1), s.BorderColor(colChipBorder), s.TextColor(color), s.Shrink(1), s.MinWidth(0), s.MaxWidth(240)).Children(func() {
+		ui.Icon(svg).Style(s.FontSize(uiSize(13)))
+		ui.Text(label).Style(s.FontSize(uiSize(13)), s.SingleLine(true))
 	})
 }
 
 // layoutControl switches between split and unified diffs.
-func (w *window) layoutControl(c *ui.Context, pal *palette) {
-	t := c.Theme()
-	choice := 0
+func (w *window) layoutControl(c *ui.Context) {
+	initial := 0
 	if !w.split() {
-		choice = 1
+		initial = 1
 	}
-	seg := ui.SegmentedBase(c, &choice, 2)
-	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrack).Label(locales.SettingsDiffLayout()).Children(func() {
-		for i, it := range []struct {
+	choice := ui.NewSignal(initial)
+	seg := ui.SegmentedBase(choice)
+	seg.Group.Style(s.Padding(2), s.Gap(2), s.Radius(8), s.Background(colTrack)).Label(locales.SettingsDiffLayout()).Children(func() {
+		for _, it := range []struct {
 			icon *ui.SVG
 			name string
 		}{{iconSplit, locales.DiffSplit()}, {iconUnified, locales.DiffUnified()}} {
-			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
-			if i == choice {
-				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
-			}
-			s.OnClick(func() {
-				split := i == 0
-				if split != w.split() {
-					toggleLayout()
-					w.settings.DiffStyle = map[bool]string{true: "split", false: "unified"}[split]
-					w.rowsDirty = true
-				}
+			seg.Segment().Style(s.Width(30), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Checked(s.Background(s.Palette.Surface), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: colShadowSoft}), s.TextColor(s.Palette.Text)), s.Hover(s.Background(colChip))).Label(it.name).Tooltip(it.name).Children(func() {
+				ui.Icon(it.icon).Style(s.FontSize(uiSize(15)))
 			})
-			s.Children(func() { ui.Icon(c, it.icon).FontSize(uiSize(15)) })
 		}
 	})
-
+	ui.Watch(choice.Get, func(v, prev int) {
+		if v == prev {
+			return
+		}
+		split := v == 0
+		if split != w.split() {
+			toggleLayout()
+		}
+	})
+	ui.Watch(func() bool { return settingsV.Get().DiffStyle != "unified" }, func(split, _ bool) {
+		want := 0
+		if !split {
+			want = 1
+		}
+		if choice.Peek() != want {
+			choice.Set(want)
+		}
+	})
 }
 
 // mainArea shows the review, the commit view, the file the Files tab
-// chose, or why there is nothing, and reports whether it built the review
-// list in this pass.
-func (w *window) mainArea(c *ui.Context, pal *palette) bool {
-	if w.tab == 2 {
-		w.filesView(c, pal)
-		return false
-	}
-	if w.commitOpen && w.source.kind == sourceWorkingTree {
-		w.commitView(c)
-		return false
-	}
-	if len(w.files) > 0 && w.loadErr == nil {
-		w.scopeBar(c, pal)
-	}
-	// The find field lives in the toolbar; here only its effect on the
-	// rows is kept: every file shows again once it closes.
-	if !w.finding && w.matchesFor != "" {
-		w.query = ""
-		w.rowsDirty = true
-	}
+// chose, or why there is nothing.
+func (w *window) mainArea(c *ui.Context) {
+	ui.DynamicOn(w.mainV.Get, func(st mainState) {
+		switch st {
+		case mainFiles:
+			w.filesView(c)
+		case mainCommit:
+			w.commitView(c)
+		case mainError:
+			emptyPanel(func() string { return locales.ErrUnableToRead() }, func() string { return errorText(w.loadErrV.Get()) }, nil)
+		case mainThinking:
+			w.commitBanner(c)
+			w.thinking()
+		case mainWaiting:
+			w.commitBanner(c)
+			ui.Box().Style(s.Grow(1))
+		case mainEmpty:
+			w.scopeBar(c)
+			w.emptyState(c)
+		default:
+			w.scopeBar(c)
+			w.diffSurface(c)
+		}
+	})
+}
 
-	// A load shows locales.Thinking() once it takes long: until then the window
-	// keeps what it showed, so that quick loads change it once.
-	waiting := w.loading && len(w.files) == 0
-	slow := false
-	if waiting {
-		if left := thinkingDelay - time.Since(w.loadStart); left > 0 {
-			c.After(left)
-		} else {
-			slow = true
-		}
-	}
-	// The commit's message shows at once, from the history, until it
-	// shows atop the changes.
-	if w.source.kind == sourceCommit && w.commit != nil && w.loadErr == nil && len(w.files) == 0 {
-		w.commitMessage(c, pal).Margin(11, 12, 0)
-	}
-	switch {
-	case w.loadErr != nil:
-		emptyPanel(c, pal, locales.ErrUnableToRead(), errorText(w.loadErr), nil)
-	case slow:
-		thinking(c)
-	case waiting && len(w.files) == 0:
-		ui.Box(c).Grow(1)
-	case len(w.files) == 0:
-		title, detail := locales.NoLocalChanges(), abbreviateHome(w.repo.Root)
-		switch w.source.kind {
-		case sourceCommit:
-			title, detail = locales.NoChangesInCommit(), shortHash(w.source.ref)
-		case sourceBranch:
-			title, detail = locales.NoChanges(), w.source.ref
-		}
-		emptyPanel(c, pal, title, detail, func() {
-			if w.source.kind == sourceWorkingTree && len(w.history) > 0 {
-				if ui.Button(c, locales.CmdShowHistory()).Clicked() {
-					w.tab, w.sidebarShown = 1, true
+// emptyState says why there is nothing to review, with the ways to fill
+// it.
+func (w *window) emptyState(c *ui.Context) {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+		ui.Column().Style(s.MaxWidth(520), s.Padding(28), s.Gap(10), s.Radius(16), s.Background(pal.headerBg),
+			s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconFileDiff).Style(s.FontSize(uiSize(28)), s.TextColor(s.Palette.TextMuted))
+			title := func() string {
+				if len(w.filesV.Get()) > 0 {
+					if w.searching() {
+						return locales.NoMatchesInDiffs()
+					}
+					return locales.NoMatchingFiles()
 				}
+				switch w.sourceV.Get().kind {
+				case sourceCommit:
+					return locales.NoChangesInCommit()
+				case sourceBranch:
+					return locales.NoChanges()
+				}
+				return locales.NoLocalChanges()
 			}
+			detail := func() string {
+				if len(w.filesV.Get()) > 0 {
+					detail := strings.TrimSpace(w.filterV.Get())
+					if w.searching() {
+						detail = strings.TrimSpace(w.queryV.Get())
+					}
+					if detail == "" {
+						detail = locales.WhitespaceHidden()
+					}
+					return detail
+				}
+				switch src := w.sourceV.Get(); src.kind {
+				case sourceCommit:
+					return shortHash(src.ref)
+				case sourceBranch:
+					return src.ref
+				}
+				return abbreviateHome(w.repo.Root)
+			}
+			ui.Text(title).Style(s.FontSize(uiSize(15)), s.TextAlign(s.Center))
+			ui.Show(func() bool { return detail() != "" }, func() {
+				ui.Text(detail).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.Cursor(s.CursorText)).Selectable()
+			})
+			ui.Show(func() bool {
+				return len(w.filesV.Get()) == 0 && w.sourceV.Get().kind == sourceWorkingTree
+			}, func() {
+				ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0)).Children(func() {
+					ui.Button(locales.CmdShowHistory()).OnClick(func() {
+						w.setTab(1)
+						w.sidebarShown = true
+						w.sidebarShownV.Set(true)
+					})
+				})
+			})
 		})
-	default:
-		if w.rowsDirty {
-			w.updateMatches()
-			w.buildRows()
-		}
-		if len(w.rows) == 0 {
-			// Nothing shows: no place to return to.
-			w.place = nil
-			title, detail := locales.NoMatchingFiles(), strings.TrimSpace(w.filter)
-			if w.searching() {
-				title, detail = locales.NoMatchesInDiffs(), strings.TrimSpace(w.query)
-			}
-			if detail == "" {
-				detail = locales.WhitespaceHidden()
-			}
-			emptyPanel(c, pal, title, detail, nil)
-			return false
-		}
-		w.diffList(c)
-		return true
-	}
-	return false
+	})
+}
+
+// commitBanner shows the message of the commit reviewed while its
+// changes load, as soon as the history knows it.
+func (w *window) commitBanner(c *ui.Context) {
+	ui.Show(func() bool {
+		return w.sourceV.Get().kind == sourceCommit && w.commitV.Get() != nil
+	}, func() {
+		cm := w.commitV.Peek()
+		ui.Box().Style(s.Margin(11, 12, 0, 12)).Children(func() {
+			w.commitMessage(c, cm)
+		})
+	})
 }
 
 // commitMessage shows the message of the commit reviewed.
-func (w *window) commitMessage(c *ui.Context, pal *palette) ui.Element {
-	t := c.Theme()
-	cm := w.commit
-	return ui.Column(c).Padding(12, 16).Gap(6).Radius(cardRadius).Background(pal.headerBg).Border(1, pal.cardBorder).Children(func() {
-		ui.Row(c).Gap(10).Children(func() {
-			ui.Avatar(c, cm.Author, nil).Size(26, 26)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Text(c, cm.Subject).FontSize(uiSize(14)).SingleLine().Selectable().Cursor(ui.CursorText)
-				ui.Text(c, locales.CommittedBy(cm.Author, relativeTime(w.now, cm.Time))).FontSize(uiSize(12)).TextColor(t.TextMuted).
-					Tooltip(cm.Email + " · " + cm.Time.Format("Mon Jan 2 15:04:05 2006"))
+func (w *window) commitMessage(c *ui.Context, cm *git.Commit) ui.Element {
+	return ui.Column().Style(s.Padding(12, 16), s.Gap(6), s.Radius(cardRadius), s.Background(pal.headerBg),
+		s.BorderWidth(1), s.BorderColor(pal.cardBorder)).Children(func() {
+		ui.Row().Style(s.Gap(10)).Children(func() {
+			ui.Avatar(cm.Author, nil).Style(s.Width(26), s.Height(26))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Text(cm.Subject).Style(s.FontSize(uiSize(14)), s.SingleLine(true), s.Cursor(s.CursorText)).Selectable()
+				ui.Text(func() string {
+					return locales.CommittedBy(cm.Author, relativeTime(c.Now(), cm.Time))
+				}).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted)).Tooltip(cm.Email + " · " + cm.Time.Format("Mon Jan 2 15:04:05 2006"))
 			})
-			ui.Text(c, shortHash(cm.Hash)).Font(w.codeFont()).FontSize(uiSize(13)).TextColor(pal.ref).Selectable().Cursor(ui.CursorText)
+			ui.Text(shortHash(cm.Hash)).Style(s.Font(w.codeFont()), s.FontSize(uiSize(13)), s.TextColor(pal.ref), s.Cursor(s.CursorText)).Selectable()
 		})
 		if cm.Body != "" {
-			ui.Text(c, cm.Body).FontSize(uiSize(14)).Selectable().Cursor(ui.CursorText).Padding(4, 0, 0, 36).TextColor(t.Text.Alpha(0.85))
+			ui.Text(cm.Body).Style(s.FontSize(uiSize(14)), s.Cursor(s.CursorText), s.Padding(4, 0, 0, 36), s.TextColor(s.Palette.Text.Alpha(0.85))).Selectable()
 		}
 	})
 }
 
 // emptyPanel says why there is nothing to show.
-func emptyPanel(c *ui.Context, pal *palette, title, detail string, actions func()) {
-	t := c.Theme()
-	ui.Column(c).Grow(1).Center().Padding(24).Children(func() {
-		ui.Column(c).MaxWidth(520).Padding(28).Gap(10).Radius(16).Background(pal.headerBg).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconFileDiff).FontSize(uiSize(28)).TextColor(t.TextMuted)
-			ui.Text(c, title).FontSize(uiSize(15)).TextAlign(ui.Center)
-			if detail != "" {
-				ui.Text(c, detail).FontSize(uiSize(14)).Font(defaultCodeFont).TextColor(t.TextMuted).TextAlign(ui.Center).Selectable().Cursor(ui.CursorText)
-			}
+func emptyPanel(title, detail func() string, actions func()) {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+		ui.Column().Style(s.MaxWidth(520), s.Padding(28), s.Gap(10), s.Radius(16), s.Background(pal.headerBg),
+			s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconFileDiff).Style(s.FontSize(uiSize(28)), s.TextColor(s.Palette.TextMuted))
+			ui.Text(title).Style(s.FontSize(uiSize(15)), s.TextAlign(s.Center))
+			ui.Show(func() bool { return detail() != "" }, func() {
+				ui.Text(detail).Style(s.FontSize(uiSize(14)), s.Font(defaultCodeFont), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.Cursor(s.CursorText)).Selectable()
+			})
 			if actions != nil {
-				ui.Row(c).Gap(8).Margin(6, 0, 0).Children(actions)
+				ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0)).Children(actions)
 			}
 		})
 	})
@@ -392,54 +457,33 @@ func emptyPanel(c *ui.Context, pal *palette, title, detail string, actions func(
 const thinkingDelay = 200 * time.Millisecond
 
 // thinking shows that the changes are loading.
-func thinking(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Grow(1).Center().Children(func() {
-		label := ui.Text(c, locales.Thinking()).Italic().FontSize(uiSize(14)).Font(defaultCodeFont).TextColor(t.TextMuted)
-		label.Opacity(0.5 + 0.5*label.Loop("pulse", 1600*time.Millisecond, ui.Bounce(ui.EaseInOut)))
+func (w *window) thinking() {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		pulse := ui.AnimateTo(func() float32 {
+			if w.thinkingV.Get() {
+				return 1
+			}
+			return 0
+		}, ui.Animation{Duration: 1600 * time.Millisecond})
+		_ = pulse
+		label := ui.Text(locales.Thinking()).Style(s.Italic(true), s.FontSize(uiSize(14)), s.Font(defaultCodeFont),
+			s.TextColor(s.Palette.TextMuted), s.Opacity(func() float32 {
+				v := pulse.Get()
+				return 0.5 + 0.5*v
+			}))
+		_ = label
 	})
 }
 
-// shortcuts handles the window's keys that the menus do not.
-func (w *window) shortcuts(c *ui.Context, reviewBuilt bool) {
+// shortcuts registers the window's keys that the menus do not.
+func (w *window) shortcuts(c *ui.Context) {
 	if w.frame != nil {
-		if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab) {
-			w.frame.cycleTab(-1)
-		}
-		if c.Shortcut(ui.Ctrl, ui.KeyTab) {
-			w.frame.cycleTab(1)
-		}
+		ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.frame.cycleTab(-1) })
+		ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.frame.cycleTab(1) })
 	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
-		w.paletteOpen = !w.paletteOpen
-		w.paletteRow = 0
-	}
-	// Escape closes the find field, which holds the keys while it is open.
-	if w.finding && c.Shortcut(0, ui.KeyEscape) {
-		w.closeFind()
-	}
-	// Keys that type text belong to the fields: these work while no field
-	// had the focus in the last frame.
-	typing := w.typing
-	w.typing = false
-	if w.commitOpen || w.paletteOpen || w.dialogOpen || w.help || w.settingsOpen || typing || !reviewBuilt {
-		return
-	}
-	if c.Shortcut(0, ui.KeyJ) || c.Shortcut(ui.Ctrl, ui.KeyDown) {
-		w.nextHunk(1)
-	}
-	if c.Shortcut(0, ui.KeyK) || c.Shortcut(ui.Ctrl, ui.KeyUp) {
-		w.nextHunk(-1)
-	}
-	if w.selHunk >= 0 && c.Shortcut(0, ui.KeyEscape) {
-		w.selFile, w.selHunk = -1, -1
-	}
-	if c.Shortcut(ui.Alt, ui.KeyZ) {
-		toggleWrap()
-	}
-	if c.Shortcut(ui.Shift, ui.KeySlash) {
-		w.help = true
-	}
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() {
+		w.paletteOpenAt(!w.paletteOpenV.Peek())
+	})
 }
 
 // welcome is the window shown without a repository.
@@ -447,24 +491,20 @@ type welcome struct {
 	err error
 }
 
-func (v *welcome) view(c *ui.Context) {
+func (v *welcome) view() {
+	c := ui.Current()
 	applyUIType(c)
-	t := c.Theme()
-	pal := paletteFor(t)
-	c.Root().Background(pal.appBg).LetterSpacing(textSpacing)
-	bar := c.TitleBar()
-	ui.Box(c).Height(max(bar.Height, 40)).DragWindow().FillWidth()
-	title := locales.WelcomeTitle()
-	detail := locales.WelcomeDetail()
+	c.Root().Style(s.Background(pal.appBg), s.LetterSpacing(textSpacing))
+	ui.Box().Style(s.Height(titleBarHeight()), s.Width(s.Fill)).DragWindow()
+	title, detail := func() string { return locales.WelcomeTitle() }, func() string { return locales.WelcomeDetail() }
 	if v.err != nil && !errors.Is(v.err, git.ErrNotRepository) {
-		title, detail = locales.ErrUnableToRead(), errorText(v.err)
+		title = func() string { return locales.ErrUnableToRead() }
+		detail = func() string { return errorText(v.err) }
 	} else if v.err != nil {
-		title = locales.WelcomeNoRepoTitle()
-		detail = locales.WelcomeNoRepoDetail()
+		title = func() string { return locales.WelcomeNoRepoTitle() }
+		detail = func() string { return locales.WelcomeNoRepoDetail() }
 	}
-	emptyPanel(c, pal, title, detail, func() {
-		if ui.PrimaryButton(c, locales.FileOpenFolder()).Clicked() {
-			openFolder()
-		}
+	emptyPanel(title, detail, func() {
+		ui.PrimaryButton(locales.FileOpenFolder()).OnClick(openFolder)
 	})
 }

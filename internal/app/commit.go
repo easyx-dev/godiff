@@ -6,17 +6,46 @@ import (
 
 	"github.com/easyx-dev/godiff/internal/diff"
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// commitFileItem is a file of the commit view's list, as it shows.
+type commitFileItem struct {
+	path        string
+	name        string
+	dir         string
+	chosen      bool
+	icon        *ui.SVG
+	iconColor   s.Color
+	submodule   bool
+	letter      string
+	letterColor s.Color
+	counts      bool
+	adds, dels  int
+}
+
 // toggleCommit shows the commit view, or the review again.
 func (w *window) toggleCommit() {
-	w.commitOpen = !w.commitOpen
-	if w.commitOpen {
+	w.toggleCommitOpen(!w.commitOpenV.Peek())
+}
+
+// toggleCommitOpen shows or hides the commit view.
+func (w *window) toggleCommitOpen(open bool) {
+	if w.commitOpen == open {
+		return
+	}
+	w.commitOpen = open
+	w.commitOpenV.Set(open)
+	if open {
 		w.commitDone = ""
 		w.commitErr = ""
-		w.commitFocus = true
+		w.commitOutput = ""
+		w.commitDoneV.Set("")
+		w.commitErrV.Set("")
+		w.commitOutputV.Set("")
 		w.reconcileCommitPaths()
+		w.publishCommitFiles()
 	}
 }
 
@@ -59,183 +88,202 @@ func (w *window) commitFiles() []*fileState {
 	return out
 }
 
+// publishCommitFiles gives the commit view's list the files.
+func (w *window) publishCommitFiles() {
+	w.commitPathsV.Set(w.commitPaths)
+	files := w.commitFiles()
+	items := make([]commitFileItem, 0, len(files))
+	for _, f := range files {
+		icon, color := fileIconSVG(f)
+		it := commitFileItem{
+			path: f.Path, name: f.Name(), dir: f.Dir(), chosen: w.commitPaths[f.Path],
+			icon: icon, iconColor: color, submodule: f.Submodule,
+			letter: statusLetter(f), letterColor: statusColor(f.Status),
+			counts: countable(f), adds: f.Additions, dels: f.Deletions,
+		}
+		items = append(items, it)
+	}
+	w.commitFilesV.Set(items)
+}
+
 // commitView composes and makes a commit of the files chosen.
 func (w *window) commitView(c *ui.Context) {
-	t := c.Theme()
-	pal := paletteFor(t)
 	w.reconcileCommitPaths()
-	files := w.commitFiles()
-	chosen, adds, dels := 0, 0, 0
-	for _, f := range files {
-		if w.commitPaths[f.Path] {
-			chosen++
+	chosenOf := func() (chosen, adds, dels int) {
+		for _, it := range w.commitFilesV.Get() {
+			if it.chosen {
+				chosen++
+			}
+			adds += it.adds
+			dels += it.dels
 		}
-		adds += f.Additions
-		dels += f.Deletions
+		return
 	}
-	subject := strings.TrimSpace(w.subject)
-	can := !w.commitBusy && w.commitDone == "" && chosen > 0 && subject != ""
+	can := func() bool {
+		chosen, _, _ := chosenOf()
+		return !w.commitBusyV.Get() && w.commitDoneV.Get() == "" && chosen > 0 && strings.TrimSpace(w.subjectV.Get()) != ""
+	}
 	submit := func() {
-		if can {
+		if can() {
 			w.makeCommit()
 		}
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Background(pal.appBg).Children(func() {
-		ui.Row(c).Padding(12, 20).Gap(12).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
-			ui.Text(c, locales.CommitTitle()).FontSize(uiSize(22))
-			if w.branch != "" {
-				ui.Row(c).Gap(5).Padding(3, 8).Radius(12).Background(pal.ref.Alpha(0.13)).TextColor(pal.ref).Children(func() {
-					ui.Icon(c, iconBranch).FontSize(uiSize(13))
-					ui.Text(c, w.branch).Font(w.codeFont()).FontSize(uiSize(12))
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Background(pal.appBg)).Children(func() {
+		ui.Row().Style(s.Padding(12, 20), s.Gap(12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.cardBorder)).Children(func() {
+			ui.Text(locales.CommitTitle()).Style(s.FontSize(uiSize(22)))
+			ui.Show(func() bool { return w.branchV.Get() != "" }, func() {
+				ui.DynamicOn(w.branchV.Get, func(br string) {
+					ui.Row().Style(s.Gap(5), s.Padding(3, 8), s.Radius(12), s.Background(pal.ref.Alpha(0.13)), s.TextColor(pal.ref)).Children(func() {
+						ui.Icon(iconBranch).Style(s.FontSize(uiSize(13)))
+						ui.Text(br).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)))
+					})
 				})
-			}
-			ui.RichText(c,
-				ui.Span{Text: locales.Files(len(files)) + " · ", Color: t.TextMuted},
-				ui.Span{Text: "+" + thousands(adds), Color: pal.addText},
-				ui.Span{Text: " −" + thousands(dels), Color: pal.delText},
-			).FontSize(uiSize(13))
+			})
+			ui.RichText(func() {
+				ui.Text(func() string {
+					_, adds, dels := chosenOf()
+					return locales.Files(len(w.commitFilesV.Get())) + " · +" + thousands(adds) + " −" + thousands(dels)
+				}).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+			}).Style(s.FontSize(uiSize(13)))
 		})
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).MaxWidth(760).FillWidth().Margin(0, ui.Auto).Padding(24, 24, 32).Gap(10).Children(func() {
-				if w.commitDone != "" {
-					ui.Row(c).Gap(10).Padding(12, 14).Radius(12).Background(pal.viewed.Alpha(0.1)).Border(1, pal.viewed.Alpha(0.25)).Children(func() {
-						ui.Icon(c, iconCheckCircle).FontSize(uiSize(20)).TextColor(pal.viewed)
-						ui.Column(c).Gap(2).Children(func() {
-							ui.Text(c, locales.CommittedFiles(w.committedFiles))
-							ui.Textf(c, "%s · onto %s", w.commitDone, w.branch).Font(w.codeFont()).FontSize(uiSize(13)).TextColor(t.TextMuted)
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.Column().Style(s.MaxWidth(760), s.Width(s.Fill), s.Margin(0, s.AutoMargin), s.Padding(24, 24, 32), s.Gap(10)).Children(func() {
+				ui.Show(func() bool { return w.commitDoneV.Get() != "" }, func() {
+					ui.Row().Style(s.Gap(10), s.Padding(12, 14), s.Radius(12), s.Background(pal.viewed.Alpha(0.1)),
+						s.BorderWidth(1), s.BorderColor(pal.viewed.Alpha(0.25))).Children(func() {
+						ui.Icon(iconCheckCircle).Style(s.FontSize(uiSize(20)), s.TextColor(pal.viewed))
+						ui.Column().Style(s.Gap(2)).Children(func() {
+							ui.Text(func() string { return locales.CommittedFiles(w.committedFilesV.Get()) })
+							ui.Textf("%s · onto %s", w.commitDoneV, w.branchV).Style(s.Font(w.codeFont()), s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
 						})
 					})
-				}
-				subj := ui.TextInputBase(c, &w.subject).Placeholder(locales.CommitSubject()).Label(locales.CommitSubjectLabel()).
-					Font(w.codeFont()).FontSize(uiSize(17)).Padding(14, 16).Radius(14).Background(pal.codeBg).Border(1, pal.cardBorder)
-				if w.commitFocus {
-					subj.Focus()
-					w.commitFocus = false
-				}
-				if subj.Focused() {
-					subj.Border(1, t.Accent.Alpha(0.6)).Shadow(0, 0, 0, 3, t.Accent.Alpha(0.2))
-				}
-				if subj.Submitted() {
-					submit()
-				}
-				n := utf8.RuneCountInString(w.subject)
-				counter := ui.Textf(c, "%d/50", n).Font(w.codeFont()).FontSize(uiSize(12)).AlignSelf(ui.End).TextColor(t.TextMuted)
-				if n > 50 {
-					counter.TextColor(pal.ref)
-				}
-				ui.Text(c, locales.CommitSummaryLabel()).FontSize(uiSize(14)).Margin(6, 0, 0)
-				body := ui.TextAreaBase(c, &w.body).Placeholder(locales.CommitSummaryPlaceholder()).Label(locales.CommitSummaryLabel()).
-					FontSize(14).MinHeight(120).Padding(12, 14).Radius(14).Background(pal.codeBg).Border(1, pal.cardBorder)
-				if body.Focused() {
-					body.Border(1, t.Accent.Alpha(0.6)).Shadow(0, 0, 0, 3, t.Accent.Alpha(0.2))
-				}
-				ui.Row(c).Margin(14, 0, 0).Children(func() {
-					ui.Text(c, locales.CommitFilesHeading()).FontSize(uiSize(14))
-					ui.Spacer(c)
-					ui.Text(c, locales.CommitSelected(thousands(chosen), thousands(len(files)))).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(t.TextMuted)
 				})
-				ui.Column(c).Radius(14).Background(pal.codeBg).Border(1, pal.cardBorder).Padding(6).Gap(2).Children(func() {
-					all := chosen == len(files) && len(files) > 0
-					group := ui.ButtonBase(c).Gap(10).Padding(6, 8).Radius(8).Label(locales.ChangedFiles())
-					if group.Hovered() {
-						group.Background(pal.hover)
-					}
-					if group.Clicked() {
-						for _, f := range files {
-							w.commitPaths[f.Path] = !all
+				ui.Row().Style(s.Padding(14, 16), s.Radius(14), s.Background(pal.codeBg), s.BorderWidth(1), s.BorderColor(pal.cardBorder),
+					s.FocusWithin(s.BorderColor(s.Palette.Accent.Alpha(0.6)), s.Shadow(s.BoxShadow{Spread: 3, Color: s.Palette.Accent.Alpha(0.2)}))).Children(func() {
+					subj := ui.TextInputBase(w.subjectV).Placeholder(locales.CommitSubject()).OnSubmit(submit)
+					subj.Style(s.Font(w.codeFont()), s.FontSize(uiSize(17)), s.Grow(1)).Label(locales.CommitSubjectLabel()).AutoFocus()
+				})
+				ui.Text(func() string {
+					n := utf8.RuneCountInString(w.subjectV.Get())
+					return fmtInt(n) + "/50"
+				}).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.AlignSelf(s.End),
+					s.TextColor(func() s.Color {
+						if utf8.RuneCountInString(w.subjectV.Get()) > 50 {
+							return pal.ref
 						}
-					}
-					group.Children(func() {
-						checkMark(c, pal, all, chosen > 0 && !all)
-						ui.Text(c, locales.ChangedFiles()).FontSize(uiSize(14)).Grow(1)
-						ui.Textf(c, "%d/%d", chosen, len(files)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(t.TextMuted)
-					})
-					for _, f := range files {
-						on := w.commitPaths[f.Path]
-						row := ui.ButtonBase(c.Key(f.Path)).Gap(10).Padding(5, 8, 5, 26).Radius(8).Label(f.Path)
-						if row.Hovered() {
-							row.Background(pal.hover)
+						return s.Palette.TextMuted
+					}))
+				ui.Text(locales.CommitSummaryLabel()).Style(s.FontSize(uiSize(14)), s.Margin(6, 0, 0))
+				ui.Row().Style(s.MinHeight(120), s.Padding(12, 14), s.Radius(14), s.Background(pal.codeBg), s.BorderWidth(1), s.BorderColor(pal.cardBorder),
+					s.FocusWithin(s.BorderColor(s.Palette.Accent.Alpha(0.6)), s.Shadow(s.BoxShadow{Spread: 3, Color: s.Palette.Accent.Alpha(0.2)}))).Children(func() {
+					body := ui.TextAreaBase(w.bodyV).Placeholder(locales.CommitSummaryPlaceholder()).Label(locales.CommitSummaryLabel())
+					body.Style(s.FontSize(14), s.Grow(1), s.MinHeight(96))
+				})
+				ui.Row().Style(s.Margin(14, 0, 0)).Children(func() {
+					ui.Text(locales.CommitFilesHeading()).Style(s.FontSize(uiSize(14)))
+					ui.Spacer()
+					ui.Text(func() string {
+						chosen, _, _ := chosenOf()
+						return locales.CommitSelected(thousands(chosen), thousands(len(w.commitFilesV.Get())))
+					}).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Column().Style(s.Radius(14), s.Background(pal.codeBg), s.BorderWidth(1), s.BorderColor(pal.cardBorder), s.Padding(6), s.Gap(2)).Children(func() {
+					ui.For(w.commitFilesV, func(it commitFileItem) string { return it.path }, func(it commitFileItem) {
+						row := ui.ButtonBase().Style(s.Gap(10), s.Padding(5, 8, 5, 26), s.Radius(8), s.Cursor(s.CursorPointer), s.Hover(s.Background(pal.hover))).Label(it.path)
+						if !it.chosen {
+							row.Style(s.Opacity(0.55))
 						}
-						if row.Clicked() {
-							w.commitPaths[f.Path] = !on
-						}
-						if !on {
-							row.Opacity(0.55)
-						}
+						row.OnClick(func() {
+							w.commitPaths[it.path] = !w.commitPaths[it.path]
+							w.publishCommitFiles()
+						})
 						row.Children(func() {
-							checkMark(c, pal, on, false)
-							fileIcon(c, f, uiSize(14))
-							ui.RichText(c,
-								ui.Span{Text: f.Dir(), Color: t.TextMuted},
-								ui.Span{Text: f.Name()},
-							).Font(w.codeFont()).FontSize(uiSize(13)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-							if f.Submodule {
-								submoduleTag(c, true, false)
+							checkMark(it.chosen, false)
+							ui.Icon(it.icon).Style(s.FontSize(uiSize(14)), s.TextColor(it.iconColor))
+							ui.RichText(func() {
+								ui.Text(it.dir).Style(s.TextColor(s.Palette.TextMuted))
+								ui.Text(it.name)
+							}).Style(s.Font(w.codeFont()), s.FontSize(uiSize(13)), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+							if it.submodule {
+								submoduleTag(true)
 							}
-							ui.Text(c, statusLetter(f)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(statusColor(f.Status, pal, t))
-							if countable(f) {
-								ui.RichText(c,
-									ui.Span{Text: "+" + thousands(f.Additions), Color: pal.addText},
-									ui.Span{Text: " −" + thousands(f.Deletions), Color: pal.delText},
-								).Font(w.codeFont()).FontSize(uiSize(12)).Shrink(0)
-							}
-						})
-					}
-				})
-				if w.commitOutput != "" {
-					ui.Column(c).Margin(10, 0, 0).Radius(12).Border(1, pal.cardBorder).Background(pal.codeBg).Clip().Children(func() {
-						ui.Row(c).Padding(6, 6, 6, 12).BorderWidth(0, 0, 1, 0).BorderColor(pal.cardBorder).Children(func() {
-							ui.Text(c, locales.CommitOutput()).FontSize(uiSize(13)).Grow(1)
-							if iconButton(c, iconClose, locales.Dismiss()).Size(24, 24).Clicked() {
-								w.commitOutput = ""
+							ui.Text(it.letter).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.TextColor(it.letterColor))
+							if it.counts {
+								ui.RichText(func() {
+									ui.Text("+" + thousands(it.adds)).Style(s.TextColor(pal.addText))
+									ui.Text(" −" + thousands(it.dels)).Style(s.TextColor(pal.delText))
+								}).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.NoShrink(true))
 							}
 						})
-						ui.Text(c, w.commitOutput).Font(w.codeFont()).FontSize(uiSize(13)).Padding(10, 12).Selectable()
 					})
-				}
+				})
+				ui.Show(func() bool { return w.commitOutputV.Get() != "" }, func() {
+					ui.Column().Style(s.Margin(10, 0, 0), s.Radius(12), s.BorderWidth(1), s.BorderColor(pal.cardBorder),
+						s.Background(pal.codeBg), s.Overflow(s.Clip)).Children(func() {
+						ui.Row().Style(s.Padding(6, 6, 6, 12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.cardBorder)).Children(func() {
+							ui.Text(locales.CommitOutput()).Style(s.FontSize(uiSize(13)), s.Grow(1))
+							iconButton(iconClose, locales.Dismiss()).Style(s.Width(24), s.Height(24)).OnClick(func() {
+								w.commitOutput = ""
+								w.commitOutputV.Set("")
+							})
+						})
+						ui.Text(func() string { return w.commitOutputV.Get() }).Style(s.Font(w.codeFont()), s.FontSize(uiSize(13)), s.Padding(10, 12)).Selectable()
+					})
+				})
 			})
 		})
-		ui.Row(c).Padding(10, 20).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(pal.cardBorder).Children(func() {
-			if w.commitErr != "" {
-				ui.Text(c, w.commitErr).FontSize(uiSize(13)).TextColor(t.Danger).Grow(1).Shrink(1).MaxLines(2)
-			} else {
-				ui.Text(c, locales.CommitHint()).FontSize(uiSize(13)).TextColor(t.TextMuted).Grow(1)
-			}
-			label := locales.CommitTitle()
-			switch {
-			case w.commitBusy:
-				label = locales.CommitBusy()
-			case w.commitDone != "":
-				label = locales.CommitDone()
-			}
-			b := ui.PrimaryButton(c, "").Disabled(!can).Children(func() {
-				ui.Icon(c, iconCommit).FontSize(uiSize(15))
-				ui.Text(c, label).SingleLine()
-				if chosen < len(files) && chosen > 0 {
-					ui.Text(c, locales.Files(chosen)).FontSize(uiSize(12)).Padding(1, 6).Radius(8).Background(colOnAccent)
-				}
+		ui.Row().Style(s.Padding(10, 20), s.Gap(12), s.BorderWidth(1, 0, 0, 0), s.BorderColor(pal.cardBorder)).Children(func() {
+			ui.Show(func() bool { return w.commitErrV.Get() != "" }, func() {
+				ui.Text(func() string { return w.commitErrV.Get() }).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.Danger),
+					s.Grow(1), s.Shrink(1), s.MaxLines(2))
+			}, func() {
+				ui.Text(locales.CommitHint()).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			})
-			if b.Clicked() {
-				submit()
-			}
+			b := ui.PrimaryButton("").Disabled(func() bool { return !can() })
+			b.OnClick(submit)
+			b.Children(func() {
+				ui.Icon(iconCommit).Style(s.FontSize(uiSize(15)))
+				ui.Text(func() string {
+					switch {
+					case w.commitBusyV.Get():
+						return locales.CommitBusy()
+					case w.commitDoneV.Get() != "":
+						return locales.CommitDone()
+					}
+					return locales.CommitTitle()
+				}).Style(s.SingleLine(true))
+				ui.Show(func() bool {
+					chosen, _, _ := chosenOf()
+					return chosen > 0 && chosen < len(w.commitFilesV.Get())
+				}, func() {
+					ui.Text(func() string {
+						chosen, _, _ := chosenOf()
+						return locales.Files(chosen)
+					}).Style(s.FontSize(uiSize(12)), s.Padding(1, 6), s.Radius(8), s.Background(colOnAccent))
+				})
+			})
+			ui.Shortcut(ui.Cmd, ui.KeyEnter, submit)
 		})
 	})
-	if c.Shortcut(ui.Cmd, ui.KeyEnter) {
-		submit()
-	}
 }
 
+// fmtInt writes an int.
+func fmtInt(n int) string { return thousands(n) }
+
 // checkMark draws a check box: checked, mixed or empty.
-func checkMark(c *ui.Context, pal *palette, on, mixed bool) {
-	t := c.Theme()
-	box := ui.Box(c).Size(16, 16).Radius(4).Center().Shrink(0)
+func checkMark(on, mixed bool) {
+	box := ui.Box().Style(s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	switch {
 	case on:
-		box.Background(t.Accent).Children(func() { ui.Icon(c, iconCheck).FontSize(uiSize(12)).TextColor(t.AccentText) })
+		box.Style(s.Background(s.Palette.Accent)).Children(func() {
+			ui.Icon(iconCheck).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.AccentText))
+		})
 	case mixed:
-		box.Background(t.Accent).Children(func() { ui.Box(c).Size(8, 2).Radius(1).Background(t.AccentText) })
+		box.Style(s.Background(s.Palette.Accent)).Children(func() {
+			ui.Box().Style(s.Width(8), s.Height(2), s.Radius(1), s.Background(s.Palette.AccentText))
+		})
 	default:
-		box.Border(1.5, colBorder).Background(pal.codeBg)
+		box.Style(s.BorderWidth(1.5), s.BorderColor(colBorder), s.Background(pal.codeBg))
 	}
 }
 
@@ -253,25 +301,36 @@ func (w *window) makeCommit() {
 			paths = append(paths, f.OldPath)
 		}
 	}
-	msg := strings.TrimSpace(w.subject) + "\n"
-	if body := strings.TrimSpace(w.body); body != "" {
-		msg = strings.TrimSpace(w.subject) + "\n\n" + body + "\n"
+	subject := strings.TrimSpace(w.subjectV.Peek())
+	body := strings.TrimSpace(w.bodyV.Peek())
+	msg := subject + "\n"
+	if body != "" {
+		msg = subject + "\n\n" + body + "\n"
 	}
 	w.commitBusy = true
+	w.commitBusyV.Set(true)
 	w.commitErr = ""
+	w.commitErrV.Set("")
 	w.commitOutput = ""
+	w.commitOutputV.Set("")
 	w.background(func() {
 		hash, err := w.repo.CommitChanges(msg, paths)
 		w.update(func() {
 			w.commitBusy = false
+			w.commitBusyV.Set(false)
 			if err != nil {
 				w.commitErr = locales.CommitFailed()
+				w.commitErrV.Set(w.commitErr)
 				w.commitOutput = errorText(err)
+				w.commitOutputV.Set(w.commitOutput)
 				return
 			}
 			w.commitDone = hash
+			w.commitDoneV.Set(hash)
 			w.committedFiles = count
-			w.subject, w.body = "", ""
+			w.committedFilesV.Set(count)
+			w.subjectV.Set("")
+			w.bodyV.Set("")
 			// The committed files leave the review.
 			w.refresh()
 		})

@@ -2,150 +2,205 @@ package app
 
 import (
 	"path/filepath"
-	"time"
 
+	"github.com/easyx-dev/godiff/internal/diff"
 	"github.com/easyx-dev/godiff/internal/fileicon"
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// treeRow is a row of a sidebar tree as it shows: the key of its item and
-// how deep it is.
+// treeRowKind is what a row of a sidebar tree stands for.
+type treeRowKind uint8
+
+const (
+	treeRowFile treeRowKind = iota
+	treeRowDir
+	treeRowGroup
+)
+
+// treeRow is a row of a sidebar tree as it shows: the key of its item,
+// how deep it is, and what it draws. It is a value the list compares, so
+// that a row that changed is made again.
 type treeRow struct {
 	key   string
 	depth int
+	kind  treeRowKind
+	// name is the name the row shows, and path the tooltip of a file.
+	name string
+	path string
+	// branch and open are the arrow of a directory: it holds children,
+	// and shows them.
+	branch bool
+	open   bool
+	// icon is the icon of a file's kind or of a directory, and its color.
+	icon      *ui.SVG
+	iconColor s.Color
+	// adds and dels are the lines changed, when counted.
+	adds, dels int
+	counts     bool
+	// letter is the letter of a file's change, in the color it shows.
+	letter      string
+	letterColor s.Color
+	// muted is whether the name shows muted: a file git ignores, a file
+	// marked viewed.
+	muted bool
+	// tag is a submodule's, beside its name.
+	tag bool
+	// label names the row for assistive technology.
+	label string
 }
 
 // treeView is a tree of the sidebar: the rows it shows, the row chosen,
-// and what its rows are and do. Both trees of the app — the changes' and
-// the work tree's — are built of it, and differ only in these.
+// and what its rows do. Both trees of the app — the changes' and the work
+// tree's — are built of it, and differ only in these.
 type treeView struct {
-	// Rows are the visible rows, Sel the key of the row chosen, and List
-	// the list drawing them.
-	Rows []treeRow
-	Sel  *string
-	List *ui.ListState
-	// Name is the label of a key, for assistive technology.
-	Name func(key string) string
-	// Dir, Branch and Open say what a key is: a directory, holding
-	// children, and open.
-	Dir, Branch, Open func(key string) bool
-	// Toggle opens or closes a directory, and Choose takes the row i.
-	Toggle func(key string)
-	Choose func(i int)
-	// Again chooses the row chosen already when a press lands on it, as
-	// the commit view's files do.
-	Again bool
-	// Row draws a row's content after its arrow.
-	Row func(c *ui.Context, i int, selected, focused bool)
-	// Menu fills a row's context menu, unless nil.
-	Menu func(m *ui.Menu, key string)
+	// Rows are the visible rows, Sel the key of the row chosen, and
+	// Scroll keeps where the list is scrolled to.
+	Rows   *ui.Signal[[]treeRow]
+	Sel    *ui.Signal[string]
+	Scroll *ui.ScrollState
 	// Label names the tree, for assistive technology.
 	Label string
+	// List keeps the list element for the handlers.
+	List **ui.ListElement[treeRow, string]
+	// Menu fills a row's context menu, unless nil.
+	Menu func(m *ui.Menu, key string)
+	// Choose takes the row of a key: the user clicked it, or the keys
+	// chose it.
+	Choose func(key string)
+	// Toggle opens or closes a directory's row.
+	Toggle func(key string)
+	// Focus asks the list to take the focus as it is made.
+	Focus *bool
 }
 
-// tree draws a treeView: the rows with their arrows and the choice,
-// the pointer, and the keys that move, open and close them.
-func (w *window) tree(c *ui.Context, v *treeView) {
-	t := c.Theme()
-	rows := v.Rows
-	v.List.Key = func(i int) any { return rows[i].key }
-	v.List.Label = func(i int) string { return v.Name(rows[i].key) }
-	ui.List(c, v.List, len(rows), func(i int) {
-		focused := v.List.FocusWithin(c)
-		key := rows[i].key
-		selected := key == *v.Sel
-		row := ui.Row(c).Height(28).Padding(0, 8, 0, 6+float32(rows[i].depth)*14).Gap(5).Radius(6).MinWidth(0).Cursor(ui.CursorPointer)
-		if v.Menu != nil {
-			row.ContextMenu(func(m *ui.Menu) { v.Menu(m, key) })
-		}
-		textColor := t.Text
-		switch {
-		case selected && focused:
-			row.Background(t.Accent)
-			textColor = t.AccentText
-		case selected:
-			row.Background(colRowHover)
-		case row.Hovered():
-			row.Background(colChip)
-		}
-		if row.Pressed() && (!selected || v.Again) {
-			v.Choose(i)
-		}
-		if row.Clicked() {
-			// A directory discloses on release, as the pointer leaves it.
-			if v.Dir(key) {
-				v.Toggle(key)
+// tree draws a treeView: the rows with their arrows and the choice, the
+// pointer, and the keys that open and close them.
+func (w *window) tree(v *treeView) {
+	list := ui.List(v.Rows, func(r treeRow) string { return r.key }, func(r treeRow, lr ui.ListRow) {
+		row := ui.Row().Style(
+			s.Height(28), s.Padding(0, 8, 0, 6+float32(r.depth)*14), s.Gap(5), s.Radius(6),
+			s.MinWidth(0), s.Cursor(s.CursorPointer),
+			// The chosen row's fill is the list's, in the accent while
+			// the focus is on the tree: the pointer adds none over it.
+			s.Dynamic(func() s.Attr {
+				if lr.Selected() {
+					return s.Of()
+				}
+				return s.Hover(s.Background(colChip))
+			}),
+		)
+		row.Label(r.label)
+		// The list chooses a row as the pointer goes down; the click,
+		// as it lifts, opens or closes a directory and shows the row.
+		rowEl := lr.Element()
+		rowEl.OnClick(func() {
+			if r.kind == treeRowDir && v.Toggle != nil && r.branch {
+				v.Toggle(r.key)
 			}
-			v.Choose(i)
+			if v.Choose != nil {
+				v.Choose(r.key)
+			}
+		})
+		if v.Menu != nil {
+			rowEl.ContextMenu(func(m *ui.Menu) { v.Menu(m, r.key) })
 		}
-		muted := t.TextMuted
-		if selected && focused {
-			muted = t.AccentText.Alpha(0.8)
-		}
-		row.TextColor(textColor).Children(func() {
-			ui.Box(c).Size(14, 14).Center().Shrink(0).Children(func() {
-				if v.Dir(key) && v.Branch(key) {
-					ic := ui.Icon(c, iconChevronDown).FontSize(uiSize(13)).TextColor(muted)
-					target := float32(0)
-					if !v.Open(key) {
-						target = -90
+		row.Children(func() {
+			ui.Box().Style(s.Width(14), s.Height(14), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				if r.branch {
+					if r.open {
+						ui.Icon(iconChevronDown).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+					} else {
+						ui.Icon(iconChevronRight).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
 					}
-					ic.Rotate(ic.Animate("rot", target, 150*time.Millisecond))
 				}
 			})
-			v.Row(c, i, selected, focused)
-		})
-	}).Grow(1).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label(v.Label)
-
-	// The keys move the choice, open and close directories.
-	at := -1
-	for i, r := range rows {
-		if r.key == *v.Sel {
-			at = i
-		}
-	}
-	move := func(i int) {
-		if i >= 0 && i < len(rows) {
-			v.Choose(i)
-			v.List.ScrollIntoView(i)
-		}
-	}
-	if v.List.Shortcut(c, 0, ui.KeyDown) {
-		move(at + 1)
-	}
-	if v.List.Shortcut(c, 0, ui.KeyUp) {
-		move(max(at-1, 0))
-	}
-	if v.List.Shortcut(c, 0, ui.KeyHome) {
-		move(0)
-	}
-	if v.List.Shortcut(c, 0, ui.KeyEnd) {
-		move(len(rows) - 1)
-	}
-	if at >= 0 {
-		key := rows[at].key
-		if v.List.Shortcut(c, 0, ui.KeyRight) && v.Dir(key) {
-			if !v.Open(key) {
-				v.Toggle(key)
-			} else {
-				move(at + 1)
-			}
-		}
-		if v.List.Shortcut(c, 0, ui.KeyLeft) {
-			if v.Dir(key) && v.Open(key) {
-				v.Toggle(key)
-			} else {
-				// To the directory holding it.
-				for j := at - 1; j >= 0; j-- {
-					if rows[j].depth < rows[at].depth {
-						move(j)
-						break
+			switch r.kind {
+			case treeRowGroup:
+				ui.Icon(iconLayers).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted))
+				ui.Text(r.name).Style(s.FontSize(uiSize(14)), s.FontWeight(s.Semibold), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+			case treeRowDir:
+				ui.Icon(iconFolder).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.TextMuted))
+				dir := ui.Text(r.name).Style(s.FontSize(uiSize(14)), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+				if r.muted {
+					dir.Style(s.TextColor(s.Palette.TextMuted))
+				}
+			default:
+				if r.icon != nil {
+					ui.Icon(r.icon).Style(s.FontSize(uiSize(14)), s.TextColor(r.iconColor), s.NoShrink(true))
+				}
+				name := ui.Text(r.name).Style(s.FontSize(uiSize(14)), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+				if r.path != "" {
+					name.Tooltip(r.path)
+				}
+				if r.muted {
+					name.Style(s.TextColor(s.Palette.TextMuted))
+				}
+				if r.tag {
+					submoduleTag(false)
+				}
+				if r.counts && (r.adds > 0 || r.dels > 0) {
+					tip := locales.AddedLines(r.adds) + ", " + locales.RemovedLines(r.dels)
+					if r.adds > 0 {
+						ui.Text("+"+compact(r.adds)).Style(s.Font(w.codeFont()), s.FontSize(uiSize(10)), s.TextColor(pal.addText), s.NoShrink(true)).Tooltip(tip)
+					}
+					if r.dels > 0 {
+						ui.Text("-"+compact(r.dels)).Style(s.Font(w.codeFont()), s.FontSize(uiSize(10)), s.TextColor(pal.delText), s.NoShrink(true)).Tooltip(tip)
 					}
 				}
+				if r.letter != "" {
+					ui.Text(r.letter).Style(s.Font(w.codeFont()), s.FontSize(uiSize(12)), s.TextColor(r.letterColor),
+						s.Width(12), s.TextAlign(s.Center), s.NoShrink(true))
+				}
+			}
+		})
+	}).Select(v.Sel).
+		Style(s.Grow(1), s.Padding(2, 8), s.Gap(1)).Label(v.Label)
+	*v.List = list
+	list.TrackScroll(v.Scroll)
+	list.FocusRing(false)
+	if v.Focus != nil && *v.Focus {
+		*v.Focus = false
+		list.AutoFocus()
+	}
+	// Left and right open and close directories; the list's own keys move
+	// the choice.
+	list.OnShortcut(0, ui.KeyRight, func() {
+		for _, r := range v.Rows.Peek() {
+			if r.key == v.Sel.Peek() {
+				if r.kind == treeRowDir && r.branch && !r.open && v.Toggle != nil {
+					v.Toggle(r.key)
+				}
+				return
 			}
 		}
-	}
+	})
+	list.OnShortcut(0, ui.KeyLeft, func() {
+		rows := v.Rows.Peek()
+		at := -1
+		for i, r := range rows {
+			if r.key == v.Sel.Peek() {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			return
+		}
+		r := rows[at]
+		if r.kind == treeRowDir && r.branch && r.open && v.Toggle != nil {
+			v.Toggle(r.key)
+			return
+		}
+		// To the directory holding it.
+		for j := at - 1; j >= 0; j-- {
+			if rows[j].depth < r.depth {
+				v.Sel.Set(rows[j].key)
+				return
+			}
+		}
+	})
 }
 
 // treePathMenu fills a tree row's menu with the ways to show its path:
@@ -156,104 +211,71 @@ func (w *window) treePathMenu(c *ui.Context, m *ui.Menu, path string) {
 		return
 	}
 	abs, err := w.repo.AbsPath(path)
-	if m.Item(fileManagerLabel()).Disabled(err != nil).Chosen() {
-		revealInFileManager(abs)
-	}
+	m.Item(fileManagerLabel()).Disabled(err != nil).OnClick(func() { revealInFileManager(abs) })
 	m.Separator()
 	toast := func() { c.Toast(locales.CopiedFile(filepath.Base(path))) }
-	if m.Item(locales.CopyRelativePath()).Chosen() {
+	m.Item(locales.CopyRelativePath()).OnClick(func() {
 		c.WriteClipboard(path)
 		toast()
-	}
-	if m.Item(locales.CopyAbsolutePath()).Disabled(err != nil).Chosen() {
+	})
+	m.Item(locales.CopyAbsolutePath()).Disabled(err != nil).OnClick(func() {
 		c.WriteClipboard(abs)
 		toast()
-	}
+	})
 }
 
-// treeFile is what a file's row shows, past the tree's arrow.
-type treeFile struct {
-	Label   string            // the name it shows
-	Tooltip string            // what its pointer says
-	Icon    func() ui.Element // its icon, a folder for a submodule
-	Change  *fileState        // the change it has, nil for a file that did not change
-	Dim     bool              // whether git's ignore rules match it
-	Tag     func()            // drawn between its name and its counts
-	Counts  bool              // whether its +N -M line counts show
+// fileIconSVG is the icon of a file's kind, and its color.
+func fileIconSVG(f *fileState) (*ui.SVG, s.Color) {
+	if f.Directory || f.Submodule {
+		return iconFolder, s.Palette.TextMuted
+	}
+	if f.kind == nil {
+		f.kind = fileicon.For(f.Path)
+	}
+	return f.kind.SVG, f.kind.Color
 }
 
-// treeFileRow draws a file's row after the tree's arrow: its icon and name,
-// what its tag adds, its line counts when asked for, and the letter of its
-// change. A file git ignores, and one marked viewed, show dimmed, unless
-// the row is chosen and the tree has the focus.
-func (w *window) treeFileRow(c *ui.Context, pal *palette, f treeFile, selected, focused bool) {
-	t := c.Theme()
-	muted := t.TextMuted
-	if selected && focused {
-		muted = t.AccentText.Alpha(0.8)
-	}
-	viewed := f.Change != nil && w.isViewed(f.Change)
-	dim := !(selected && focused) && (f.Dim || viewed)
-	if f.Icon != nil {
-		icon := f.Icon()
-		if dim || selected && focused {
-			icon.TextColor(muted)
-		}
-	}
-	name := ui.Text(c, f.Label).FontSize(uiSize(14)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	if f.Tooltip != "" {
-		name.Tooltip(f.Tooltip)
-	}
-	if dim {
-		name.TextColor(t.TextMuted)
-	}
-	if f.Tag != nil {
-		f.Tag()
-	}
-	if ch := f.Change; ch != nil && f.Counts && countable(ch) && (ch.Additions > 0 || ch.Deletions > 0) {
-		// A side that counted no line is left out, and each of the counts
-		// takes the color of the lines it counts, muted as the row is.
-		add, del := pal.addText, pal.delText
-		if dim || selected && focused {
-			add, del = muted, muted
-		}
-		tip := locales.AddedLines(ch.Additions) + ", " + locales.RemovedLines(ch.Deletions)
-		if ch.Additions > 0 {
-			ui.Text(c, "+"+compact(ch.Additions)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(add).
-				Shrink(0).Tooltip(tip)
-		}
-		if ch.Deletions > 0 {
-			ui.Text(c, "-"+compact(ch.Deletions)).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(del).
-				Shrink(0).Tooltip(tip)
-		}
-	}
-	if ch := f.Change; ch != nil {
-		letter := statusColor(ch.Status, pal, t)
-		switch {
-		case selected && focused:
-			letter = t.AccentText
-		case viewed:
-			letter = t.TextMuted
-		case w.reloaded[ch.Path]:
-			letter = pal.ref
-		}
-		ui.Text(c, statusLetter(ch)).Font(w.codeFont()).FontSize(uiSize(12)).TextColor(letter).
-			Width(12).TextAlign(ui.Center).Shrink(0).Tooltip(ch.Status.Label())
-	}
-}
-
-// treeDirRow draws a directory's row after the tree's arrow: its folder
-// and its name, dimmed when git's ignore rules match the directory.
-func treeDirRow(c *ui.Context, name string, muted ui.Color, dim bool) {
-	ui.Icon(c, iconFolder).FontSize(uiSize(14)).TextColor(muted)
-	row := ui.Text(c, name).FontSize(uiSize(14)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	if dim {
-		row.TextColor(muted)
-	}
-}
-
-// pathIcon is the icon of a file's kind, in its color.
-func pathIcon(c *ui.Context, path string) ui.Element {
+// pathIcon is the icon of a file's kind, by its path.
+func pathIcon(path string) (*ui.SVG, s.Color) {
 	kind := fileicon.For(path)
-	return ui.Icon(c, kind.SVG).FontSize(uiSize(14)).TextColor(kind.Color(c.Theme().Dark)).Shrink(0)
+	return kind.SVG, kind.Color
+}
+
+// treeFileRow is the row of a file in a tree: its icon, name, counts and
+// the letter of its change.
+func (w *window) treeFileRow(f *fileState, label, tooltip string, sel, focused, dim bool) treeRow {
+	r := treeRow{key: "", kind: treeRowFile, name: label, path: tooltip, label: label}
+	icon, color := fileIconSVG(f)
+	r.icon, r.iconColor = icon, color
+	viewed := w.isViewed(f)
+	r.muted = !(sel && focused) && (dim || viewed)
+	r.tag = f.Submodule
+	if countable(f) {
+		r.counts, r.adds, r.dels = true, f.Additions, f.Deletions
+	}
+	r.letter = statusLetter(f)
+	r.letterColor = statusColor(f.Status)
+	if sel && focused {
+		r.letterColor = s.Palette.AccentText
+	} else if viewed {
+		r.letterColor = s.Palette.TextMuted
+	} else if w.reloaded[f.Path] {
+		r.letterColor = pal.ref
+	}
+	return r
+}
+
+// statusColor is the color of a file's status letter.
+func statusColor(st diff.Status) s.Color {
+	switch st {
+	case diff.Added, diff.Untracked:
+		return pal.addBar
+	case diff.Deleted:
+		return pal.delBar
+	case diff.Renamed, diff.Copied:
+		return s.Palette.Accent
+	case diff.Conflict:
+		return s.Palette.Danger
+	}
+	return pal.attention
 }

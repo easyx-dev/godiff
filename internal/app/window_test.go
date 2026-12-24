@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestSwitchSourceOnFilesTab(t *testing.T) {
@@ -74,9 +76,9 @@ func TestSwitchSourceStartsAtTheTop(t *testing.T) {
 	w.setSource(source{kind: sourceCommit, ref: resolve("HEAD")})
 	tt.Frame()
 	for range 20 {
-		tt.Scroll(800, 400, 0, 120)
+		tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 120)
 	}
-	if first, _ := w.list.Visible(); first < 50 {
+	if first, _ := w.diffListEl.Visible(); first < 50 {
 		t.Fatalf("scrolled to row %d only", first)
 	}
 	// Another commit, whose changes load while frames run, shows from the
@@ -91,7 +93,19 @@ func TestSwitchSourceStartsAtTheTop(t *testing.T) {
 		fn()
 	}
 	tt.Frame()
-	if first, _ := w.list.Visible(); first != 0 {
+	if first, _ := w.diffListEl.Visible(); first != 0 {
 		t.Errorf("the other commit shows row %d of %d first", first, len(w.rows))
+	}
+}
+
+// TestCaptureSetupUnified: the capture's unified setup shows the unified
+// layout, as the setting does.
+func TestCaptureSetupUnified(t *testing.T) {
+	w, _ := newTestWindow(t, testRepo(t))
+	orig := w.settings
+	defer w.applySettings(orig)
+	w.debugSetup("unified")
+	if w.split() {
+		t.Fatal("the unified setup kept the split layout")
 	}
 }

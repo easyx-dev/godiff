@@ -6,6 +6,7 @@ import (
 
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -84,30 +85,26 @@ func closeAbout() {
 	}
 }
 
-func (a *about) view(c *ui.Context) {
+func (a *about) view() {
+	c := ui.Current()
 	applyUIType(c)
-	t := c.Theme()
-	pal := paletteFor(t)
-	c.Root().Background(pal.appBg)
-	bar := c.TitleBar()
-	ui.Box(c).Height(max(bar.Height, 40)).DragWindow().FillWidth()
+	c.Root().Style(s.Background(pal.appBg))
+	ui.Box().Style(s.Height(titleBarHeight()), s.Width(s.Fill)).DragWindow()
 	version := mygo.App.Version()
 	if version == "" {
-		version = "0.8.0"
+		version = "0.7.0"
 	}
-	ui.Column(c).Grow(1).Center().Gap(8).Padding(8, 24, 20).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8, 24, 20)).Children(func() {
 		if a.bitmap != nil {
-			ui.Image(c, a.bitmap).Size(96, 96)
+			ui.Image(a.bitmap).Style(s.Width(96), s.Height(96))
 		} else {
-			ui.Icon(c, iconFileDiff).FontSize(uiSize(48)).TextColor(t.TextMuted)
+			ui.Icon(iconFileDiff).Style(s.FontSize(uiSize(48)), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Text(c, "Godiff").FontSize(uiSize(18)).Margin(2, 0, 0)
-		ui.Text(c, locales.AboutVersion(version)).FontSize(uiSize(13)).TextColor(t.TextMuted)
-		ui.Text(c, locales.AboutBlurb()).FontSize(uiSize(13)).TextColor(t.TextMuted).
-			TextAlign(ui.Center).MaxWidth(280)
-		ui.Text(c, locales.AboutCopyright()).FontSize(uiSize(12)).TextColor(t.TextMuted).Margin(2, 0, 0)
-		if ui.Button(c, locales.AboutClose()).Clicked() {
-			closeAbout()
-		}
+		ui.Text("Godiff").Style(s.FontSize(uiSize(18)), s.Margin(2, 0, 0))
+		ui.Text(locales.AboutVersion(version)).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+		ui.Text(locales.AboutBlurb()).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center), s.MaxWidth(280))
+		ui.Text(locales.AboutCopyright()).Style(s.FontSize(uiSize(12)), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0))
+		ui.Button(locales.AboutClose()).OnClick(closeAbout)
 	})
 }

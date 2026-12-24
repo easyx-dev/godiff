@@ -7,6 +7,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/diff"
 	"github.com/easyx-dev/godiff/internal/git"
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -107,14 +108,8 @@ func (w *window) grouping() groupMode {
 // setGrouping groups the files another way.
 func (w *window) setGrouping(mode groupMode) {
 	w.groupPref = mode
-	w.regroupSoon()
-}
-
-// regroupSoon groups the files again as the next frame starts: the list
-// may be building rows of the files in their order now.
-func (w *window) regroupSoon() {
-	w.regroupPending = true
-	w.invalidate()
+	w.groupingV.Set(mode)
+	w.regroup()
 }
 
 // regroup groups the files, and orders them by their groups: the tree,
@@ -186,12 +181,17 @@ func (w *window) regroup() {
 			w.selFile = i
 		}
 	}
+	w.currentV.Set(w.current)
 	if w.selFile < 0 {
 		w.selHunk = -1
 	}
+	w.selFileV.Set(w.selFile)
+	w.selHunkV.Set(w.selHunk)
 	w.matchesFor = "\x00" // find again
+	w.publishFiles()
 	w.buildTree()
-	w.rowsDirty = true
+	w.publishTree()
+	w.publishRows()
 }
 
 // sortPath is a file's path as the tree lists it: a submodule's entry
@@ -216,80 +216,94 @@ func (w *window) groupFiles(gi int) []int {
 
 // revealGroup scrolls the surface to a group's header.
 func (w *window) revealGroup(gi int) {
-	if w.rowsDirty {
-		w.buildRows()
-	}
 	for r := range w.rows {
 		if w.rows[r].kind == rowGroup && int(w.rows[r].gap) == gi {
-			w.list.ScrollTo(r, ui.Start)
-			w.current = int(w.rows[r].file)
-			w.revealedAt = w.now
+			w.scrollDiffTo(r, s.Start)
+			w.setCurrent(int(w.rows[r].file))
 			return
 		}
 	}
 }
 
-// scopeBar shows the groups as chips, with how many of their files were
-// viewed; a chip scrolls to its group.
-func (w *window) scopeBar(c *ui.Context, pal *palette) {
+// scopeItem is a chip of the scope bar: a group of the files.
+type scopeItem struct {
+	key, label, summary string
+	viewed, total       int
+	active, done        bool
+}
+
+// publishScope gives the scope bar the groups of the files.
+func (w *window) publishScope() {
 	if len(w.groups) == 0 {
+		w.scopeV.Set(nil)
 		return
 	}
-	t := c.Theme()
+	items := make([]scopeItem, len(w.groups))
 	active := -1
 	if w.current >= 0 && w.current < len(w.files) {
 		active = w.files[w.current].group
 	}
-	viewed := make([]int, len(w.groups))
-	total := make([]int, len(w.groups))
-	for _, f := range w.files {
-		if f.group < 0 {
+	counts := make([]int, len(w.groups))
+	for i, f := range w.files {
+		if f.group < 0 || f.group >= len(counts) {
 			continue
 		}
-		total[f.group]++
+		counts[f.group]++
 		if w.isViewed(f) {
-			viewed[f.group]++
+			items[f.group].viewed++
 		}
+		_ = i
 	}
-	ui.ScrollHorizontal(c).Shrink(0).Padding(8, 12, 0).Children(func() {
-		ui.Row(c).Gap(6).Children(func() {
-			for gi := range w.groups {
-				g := &w.groups[gi]
-				tip := g.label
-				if g.summary != "" {
-					tip += ": " + g.summary
-				}
-				b := ui.ButtonBase(c.Key(g.key)).Height(26).Padding(0, 10, 0, 8).Gap(6).Radius(13).Label(g.label).Tooltip(tip).
-					Border(1, colChipBorder2).Shrink(0)
-				switch {
-				case gi == active:
-					b.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.45))
-				case b.Hovered():
-					b.Background(pal.hover)
-				}
-				if b.Clicked() {
-					w.revealGroup(gi)
-				}
-				done := viewed[gi] == total[gi] && total[gi] > 0
-				b.Children(func() {
-					ui.Icon(c, iconLayers).FontSize(uiSize(13)).TextColor(t.TextMuted)
-					ui.Text(c, g.label).FontSize(uiSize(13)).SingleLine()
-					count := ui.Textf(c, "%d/%d", viewed[gi], total[gi]).Font(w.codeFont()).FontSize(uiSize(10)).TextColor(t.TextMuted)
-					if done {
-						count.TextColor(pal.viewed)
+	for gi := range w.groups {
+		g := &w.groups[gi]
+		items[gi].key, items[gi].label, items[gi].summary = g.key, g.label, g.summary
+		items[gi].total = counts[gi]
+		items[gi].active = gi == active
+		items[gi].done = items[gi].viewed == items[gi].total && items[gi].total > 0
+	}
+	w.scopeV.Set(items)
+}
+
+// scopeBar shows the groups as chips, with how many of their files were
+// viewed; a chip scrolls to its group.
+func (w *window) scopeBar(c *ui.Context) {
+	ui.Show(func() bool { return len(w.scopeV.Get()) > 0 }, func() {
+		ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.NoShrink(true), s.Padding(8, 12, 0)).Children(func() {
+			ui.Row().Style(s.Gap(6)).Children(func() {
+				ui.For(w.scopeV, func(it scopeItem) string { return it.key }, func(it scopeItem) {
+					gi := slices.IndexFunc(w.groups, func(g fileGroup) bool { return g.key == it.key })
+					tip := it.label
+					if it.summary != "" {
+						tip += ": " + it.summary
 					}
+					b := ui.ButtonBase().Style(s.Height(26), s.Padding(0, 10, 0, 8), s.Gap(6), s.Radius(13), s.BorderWidth(1), s.BorderColor(colChipBorder2), s.NoShrink(true), s.Cursor(s.CursorPointer), s.Hover(s.Background(pal.hover))).Label(it.label).Tooltip(tip)
+					if it.active {
+						b.Style(s.Background(s.Palette.Accent.Alpha(0.14)), s.BorderColor(s.Palette.Accent.Alpha(0.45)))
+					}
+					b.OnClick(func() {
+						if gi >= 0 {
+							w.revealGroup(gi)
+						}
+					})
+					b.Children(func() {
+						ui.Icon(iconLayers).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+						ui.Text(it.label).Style(s.FontSize(uiSize(13)), s.SingleLine(true))
+						count := ui.Textf("%d/%d", it.viewed, it.total).Style(s.Font(w.codeFont()), s.FontSize(uiSize(10)), s.TextColor(s.Palette.TextMuted))
+						if it.done {
+							count.Style(s.TextColor(pal.viewed))
+						}
+					})
 				})
-			}
+			})
 		})
 	})
 }
 
 // groupRow is the header of a group on the surface: its name, why it is,
 // and how much of it was viewed.
-func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
-	t := c.Theme()
+func (w *window) groupRow(c *ui.Context, gi int) {
 	if gi < 0 || gi >= len(w.groups) {
-		ui.Box(c).Height(0)
+		ui.Box().Style(s.Height(0))
 		return
 	}
 	g := &w.groups[gi]
@@ -309,61 +323,71 @@ func (w *window) groupRow(c *ui.Context, pal *palette, gi int) {
 			dels += f.Deletions
 		}
 	}
-	ui.Column(c).Padding(20, 2, 0).Gap(4).Background(pal.appBg).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Icon(c, iconLayers).FontSize(uiSize(15)).TextColor(t.TextMuted)
-			ui.Text(c, g.label).FontSize(uiSize(15)).SingleLine().Shrink(1).MinWidth(0)
-			ui.RichText(c,
-				ui.Span{Text: locales.Files(len(files)) + " · ", Color: t.TextMuted},
-				ui.Span{Text: "+" + thousands(adds), Color: pal.addText},
-				ui.Span{Text: " −" + thousands(dels), Color: pal.delText},
-			).FontSize(uiSize(13)).Shrink(0)
-			ui.Spacer(c)
-			count := ui.Text(c, locales.GroupViewed(thousands(viewed), thousands(len(files)))).FontSize(uiSize(13)).TextColor(t.TextMuted).Shrink(0)
+	ui.Column().Style(s.Padding(20, 2, 0), s.Gap(4), s.Background(pal.appBg)).Children(func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Icon(iconLayers).Style(s.FontSize(uiSize(15)), s.TextColor(s.Palette.TextMuted))
+			ui.Text(g.label).Style(s.FontSize(uiSize(15)), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			ui.RichText(func() {
+				ui.Text(locales.Files(len(files)) + " · ").Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text("+" + thousands(adds)).Style(s.TextColor(pal.addText))
+				ui.Text(" −" + thousands(dels)).Style(s.TextColor(pal.delText))
+			}).Style(s.FontSize(uiSize(13)), s.NoShrink(true))
+			ui.Spacer()
+			count := ui.Text(locales.GroupViewed(thousands(viewed), thousands(len(files)))).Style(s.FontSize(uiSize(13)),
+				s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			if viewed == len(files) && viewed > 0 {
-				count.TextColor(pal.viewed)
+				count.Style(s.TextColor(pal.viewed))
 			}
 			label := locales.CollapseGroup()
 			if allCollapsed {
 				label = locales.ExpandGroup()
 			}
-			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Label(label + " " + g.label).Children(func() {
-				ui.Text(c, label).FontSize(uiSize(13)).TextColor(t.TextMuted)
-			})
-			if b.Hovered() {
-				b.Background(pal.hover)
-			}
-			if b.Clicked() {
+			b := ui.ButtonBase().Style(s.Padding(3, 8), s.Radius(6), s.Hover(s.Background(pal.hover)), s.Cursor(s.CursorPointer)).Label(label + " " + g.label)
+			b.OnClick(func() {
 				for _, i := range files {
 					w.files[i].collapsed = !allCollapsed
 				}
-				w.rowsDirty = true
-			}
+				w.publishRows()
+				w.publishTree()
+			})
+			b.Children(func() {
+				ui.Text(label).Style(s.FontSize(uiSize(13)), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 		if g.summary != "" {
-			ui.Text(c, g.summary).FontSize(uiSize(14)).TextColor(t.Text.Alpha(0.8)).Selectable().Padding(0, 0, 0, 23)
+			ui.Text(g.summary).Style(s.FontSize(uiSize(14)), s.TextColor(s.Palette.Text.Alpha(0.8)), s.Padding(0, 0, 0, 23)).Selectable()
 		}
 	})
 }
 
 // groupControl chooses how the files group: not at all, or by kind.
-func (w *window) groupControl(c *ui.Context, pal *palette) {
-	t := c.Theme()
+func (w *window) groupControl(c *ui.Context) {
 	modes := []groupMode{groupNone, groupKind}
-	current := slices.Index(modes, w.grouping())
-	choice := current
-	seg := ui.SegmentedBase(c, &choice, len(modes))
-	seg.Track.Padding(2).Gap(2).Radius(8).Background(colTrack).Label(locales.ViewGroupFiles()).Children(func() {
-		for i, it := range []struct {
+	initial := max(slices.Index(modes, w.grouping()), 0)
+	choice := ui.NewSignal(initial)
+	seg := ui.SegmentedBase(choice)
+	seg.Group.Style(s.Padding(2), s.Gap(2), s.Radius(8), s.Background(colTrack)).Label(locales.ViewGroupFiles()).Children(func() {
+		for _, it := range []struct {
 			icon *ui.SVG
 			name string
 		}{{iconList, locales.NoGroups()}, {iconLayers, locales.GroupByKindLabel()}} {
-			s := seg.Segment(i).Size(30, 24).Radius(6).Center().Label(it.name).Tooltip(it.name).TextColor(t.TextMuted).Cursor(ui.CursorPointer)
-			if i == current {
-				s.Background(pal.headerBg).Shadow(0, 1, 2, 0, colShadowSoft).TextColor(t.Text)
-			}
-			s.OnClick(func() { w.setGrouping(modes[i]) })
-			s.Children(func() { ui.Icon(c, it.icon).FontSize(uiSize(15)) })
+			seg.Segment().Style(s.Width(30), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Checked(s.Background(s.Palette.Surface), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: colShadowSoft}), s.TextColor(s.Palette.Text)), s.Hover(s.Background(colChip))).Label(it.name).Tooltip(it.name).Children(func() {
+				ui.Icon(it.icon).Style(s.FontSize(uiSize(15)))
+			})
+		}
+	})
+	ui.Watch(choice.Get, func(v, prev int) {
+		if v == prev || v < 0 || v >= len(modes) {
+			return
+		}
+		if modes[v] != w.grouping() {
+			w.setGrouping(modes[v])
+		}
+	})
+	ui.Watch(func() groupMode { return w.groupingV.Get() }, func(mode, _ groupMode) {
+		want := max(slices.Index(modes, mode), 0)
+		if choice.Peek() != want {
+			choice.Set(want)
 		}
 	})
 }

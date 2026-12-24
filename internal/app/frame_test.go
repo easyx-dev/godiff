@@ -18,6 +18,7 @@ import (
 func newTestFrame(t *testing.T, dirs ...string) (*frame, *ui.Tester) {
 	t.Helper()
 	f := &frame{}
+	f.init()
 	for _, dir := range dirs {
 		repo, err := git.Open(dir)
 		if err != nil {
@@ -26,6 +27,8 @@ func newTestFrame(t *testing.T, dirs ...string) (*frame, *ui.Tester) {
 		w := newWindow(repo, source{})
 		w.settings = config.DefaultSettings()
 		w.sidebarShown, w.sidebarWidth = true, sidebarDefault
+		w.sidebarShownV.Set(true)
+		w.sidebarWidthV.Set(sidebarDefault)
 		w.frame = f
 		w.load()
 		w.loadHistory()
@@ -34,6 +37,7 @@ func newTestFrame(t *testing.T, dirs ...string) (*frame, *ui.Tester) {
 	if len(f.projects) > 0 {
 		f.current = 0
 	}
+	f.publishTabs()
 	tt := ui.NewTester(f.view, 1280, 860)
 	tt.Frame()
 	return f, tt
@@ -86,12 +90,12 @@ func TestProjectTabs(t *testing.T) {
 		tt.Frame()
 		snapshot(t, tt, "frame-tabs-dark")
 		if r, ok := tt.Find("001"); ok {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			time.Sleep(160 * time.Millisecond)
 			tt.Frame()
 			snapshot(t, tt, "frame-tabs-hover")
 		}
-		tt.SetSize(900, 860)
+		tt.Resize(900, 860)
 		tt.Frame()
 		tt.Frame()
 		snapshot(t, tt, "frame-tabs-scroll")
@@ -115,7 +119,7 @@ func TestNewTabMenu(t *testing.T) {
 // tab bar.
 func TestSoloFrameHidesTabBar(t *testing.T) {
 	f, tt := newTestFrame(t, testRepo(t))
-	f.solo = true
+	f.setSolo(true)
 	tt.Frame()
 	if f.tabBarNeeded() {
 		t.Fatal("a window opened alone shows its tab bar")
@@ -134,17 +138,17 @@ func TestProjectTabsScroll(t *testing.T) {
 		dirs = append(dirs, testRepo(t))
 	}
 	f, tt := newTestFrame(t, dirs...)
-	tt.SetSize(900, 860)
+	tt.Resize(900, 860)
 	tt.Frame()
 	tt.Frame()
-	if f.tabScroll.MaxX <= 0 {
-		t.Fatalf("the tabs do not scroll: maxX %v", f.tabScroll.MaxX)
+	if f.tabScroll.MaxX() <= 0 {
+		t.Fatalf("the tabs do not scroll: maxX %v", f.tabScroll.MaxX())
 	}
 	if os.Getenv("GODIFF_SNAPSHOTS") != "" {
 		snapshot(t, tt, "frame-tabs-scroll")
 		name := filepath.Base(f.projects[0].repo.Root)
 		if r, ok := tt.Find(name); ok {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Frame()
 			tt.Frame()
 			snapshot(t, tt, "frame-tabs-scroll-hover")
@@ -158,17 +162,17 @@ func TestProjectTabsScroll(t *testing.T) {
 	}
 	// The Tester's clock stands still: advance it past the tabs' glide.
 	tt.Advance(50 * time.Millisecond)
-	if f.tabScroll.X <= 0 {
-		t.Fatalf("the button did not scroll the tabs: X %v", f.tabScroll.X)
+	if f.tabScroll.X() <= 0 {
+		t.Fatalf("the button did not scroll the tabs: X %v", f.tabScroll.X())
 	}
 	// A tab chosen comes back into view.
-	before := f.tabScroll.X
+	before := f.tabScroll.X()
 	f.switchTab(0)
 	for range 8 {
 		tt.Frame()
 	}
-	if f.tabScroll.X >= before {
-		t.Errorf("the tab chosen did not come into view: X %v, before %v", f.tabScroll.X, before)
+	if f.tabScroll.X() >= before {
+		t.Errorf("the tab chosen did not come into view: X %v, before %v", f.tabScroll.X(), before)
 	}
 }
 

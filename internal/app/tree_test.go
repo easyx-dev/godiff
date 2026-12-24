@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,8 +15,8 @@ import (
 func TestChangesTreeCopyPaths(t *testing.T) {
 	dir := testRepo(t)
 	w, _ := newTestWindow(t, dir)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(10).Children(func() { w.fileTree(c) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10)).Children(func() { w.fileTree() })
 	}, 300, 600)
 	if err := tt.RightClick("main.go"); err != nil {
 		t.Fatal(err)
@@ -51,8 +52,8 @@ func TestChangesTreeCopyPaths(t *testing.T) {
 func TestFilesTreeCopyPaths(t *testing.T) {
 	dir := testRepo(t)
 	w, _ := newTestWindow(t, dir)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(10).Children(func() { w.filesSidebar(c) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10)).Children(func() { w.filesSidebar() })
 	}, 320, 700)
 	tt.Frame() // the tree loads in the background
 	tt.Frame()

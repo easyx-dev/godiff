@@ -6,6 +6,7 @@ import (
 
 	"github.com/easyx-dev/godiff/internal/diff"
 	"github.com/easyx-dev/godiff/internal/highlight"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,13 +17,13 @@ const tabWidth = 4
 // match of the find bar.
 type mark struct {
 	diff.Range
-	color ui.Color
+	color s.Color
 }
 
 // codeSpans styles a line of code: the colors of its tokens, and the
 // backgrounds of its marks, later marks over earlier ones. Tabs become
 // spaces up to the next tab stop.
-func codeSpans(text string, segs []highlight.Seg, marks []mark, pal *palette) []ui.Span {
+func codeSpans(text string, segs []highlight.Seg, marks []mark) []ui.Span {
 	if text == "" {
 		return []ui.Span{{Text: " "}}
 	}
@@ -40,6 +41,8 @@ func codeSpans(text string, segs []highlight.Seg, marks []mark, pal *palette) []
 	var spans []ui.Span
 	col := 0
 	si := 0
+	var lastColor, lastBg s.Color
+	haveLast := false
 	for i := 0; i+1 < len(cuts); i++ {
 		start, end := cuts[i], cuts[i+1]
 		if start >= len(text) || start < 0 {
@@ -56,7 +59,7 @@ func codeSpans(text string, segs []highlight.Seg, marks []mark, pal *palette) []
 		if si < len(segs) && int(segs[si].Start) <= start {
 			color = pal.syntax[segs[si].Class]
 		}
-		var bg ui.Color
+		bg := s.Color{}
 		for _, m := range marks {
 			if m.Start <= start && end <= m.End {
 				bg = m.color
@@ -68,11 +71,12 @@ func codeSpans(text string, segs []highlight.Seg, marks []mark, pal *palette) []
 		} else {
 			col += len(part)
 		}
-		if n := len(spans); n > 0 && spans[n-1].Color == color && spans[n-1].Background == bg {
-			spans[n-1].Text += part
+		if haveLast && lastColor == color && lastBg == bg {
+			spans[len(spans)-1].Text += part
 			continue
 		}
-		spans = append(spans, ui.Span{Text: part, Color: color, Background: bg})
+		spans = append(spans, ui.Span{Text: part, Style: s.Of(s.TextColor(color), s.Background(bg))})
+		lastColor, lastBg, haveLast = color, bg, true
 	}
 	return spans
 }

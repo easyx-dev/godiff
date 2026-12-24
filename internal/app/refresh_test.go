@@ -23,7 +23,7 @@ func manyFilesRepo(t *testing.T) string {
 // anchorAt returns the identity of the line at the top of the surface:
 // its file, and its numbers on each side.
 func anchorAt(w *window) string {
-	first, last := w.list.Visible()
+	first, last := w.diffListEl.Visible()
 	if last < first {
 		return ""
 	}
@@ -80,9 +80,9 @@ func TestRefreshKeepsPlace(t *testing.T) {
 	dir := manyFilesRepo(t)
 	w, tt := newTestWindow(t, dir)
 	x, y := float32(700), float32(500)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
-	tt.Scroll(x, y, 0, 1500)
+	tt.Scroll(ui.Point{X: x, Y: y}, 0, 1500)
 	tt.Frame()
 	tt.Frame()
 	before := anchorAt(w)
@@ -106,7 +106,7 @@ func TestRefreshKeepsPlace(t *testing.T) {
 	if d := beforeLine - afterLine; d < -3 || d > 3 {
 		t.Errorf("place moved: %q -> %q", before, after)
 	}
-	if first, _ := w.list.Visible(); first == 0 {
+	if first, _ := w.diffListEl.Visible(); first == 0 {
 		t.Errorf("jumped to the top")
 	}
 	// A reload with nothing changed keeps the place exactly.
@@ -140,7 +140,7 @@ func TestRefreshKeepsPlaceWhenTheFileChanges(t *testing.T) {
 	dir := manyFilesRepo(t)
 	w, tt := newTestWindow(t, dir)
 	x, y := float32(700), float32(500)
-	tt.Scroll(x, y, 0, 1500)
+	tt.Scroll(ui.Point{X: x, Y: y}, 0, 1500)
 	tt.Frame()
 	tt.Frame()
 	before := anchorAt(w)
@@ -160,7 +160,7 @@ func TestRefreshKeepsPlaceWhenTheFileChanges(t *testing.T) {
 	if path, _, _ := strings.Cut(after, ":"); path != file {
 		t.Errorf("left the file: %q -> %q", before, after)
 	}
-	if first, _ := w.list.Visible(); first == 0 {
+	if first, _ := w.diffListEl.Visible(); first == 0 {
 		t.Errorf("jumped to the top")
 	}
 }
@@ -171,6 +171,8 @@ func TestFindFieldNarrow(t *testing.T) {
 	w, _ := newTestWindow(t, testRepo(t))
 	tt := ui.NewTester(w.view, 720, 420)
 	w.finding, w.query, w.matchesFor = true, "hi", "\x00"
+	w.findingV.Set(true)
+	w.queryV.Set("hi")
 	tt.Frame()
 	tt.Frame()
 	for _, name := range []string{"Refresh changes (⌘R)", "Group Files", "Diff layout"} {

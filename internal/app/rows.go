@@ -5,6 +5,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/fileicon"
 	"github.com/easyx-dev/godiff/internal/highlight"
 	"github.com/easyx-dev/godiff/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,36 +59,16 @@ func (f *fileState) Dir() string {
 	return f.File.Dir()
 }
 
-// fileIcon draws the icon of a file's kind in its color; a folder for an
-// untracked directory.
-func fileIcon(c *ui.Context, f *fileState, size float32) ui.Element {
-	t := c.Theme()
-	if f.Directory || f.Submodule {
-		return ui.Icon(c, iconFolder).FontSize(size).TextColor(t.TextMuted).Shrink(0)
-	}
-	if f.kind == nil {
-		f.kind = fileicon.For(f.Path)
-	}
-	return ui.Icon(c, f.kind.SVG).FontSize(size).TextColor(f.kind.Color(t.Dark)).Shrink(0)
-}
-
 // submoduleTag marks a submodule, where it shows: in the header of its
-// card, its row in the tree, and the list of a commit's files. Small is
-// for the tree's rows.
-func submoduleTag(c *ui.Context, small, onAccent bool) ui.Element {
-	t := c.Theme()
+// card and its row in the tree. Small is for the tree's rows.
+func submoduleTag(small bool) ui.Element {
 	size, py, px := uiSize(12), float32(4), float32(9)
-	bg, fg := t.Accent.Alpha(0.12), t.Accent
+	bg, fg := s.Palette.Accent.Alpha(0.12), s.Palette.Accent
 	if small {
 		size, py, px = uiSize(10), 1, 5
 	}
-	if onAccent {
-		// On a row the accent fills, as the chosen one of the tree: the
-		// tag is text on it.
-		bg, fg = colOnAccent, t.AccentText
-	}
-	return ui.Text(c, locales.SubmoduleLabel()).FontSize(size).Padding(py, px).Radius(14).
-		Background(bg).TextColor(fg).Shrink(0)
+	return ui.Text(locales.SubmoduleLabel()).Style(s.FontSize(size), s.Padding(py, px), s.Radius(14),
+		s.Background(bg), s.TextColor(fg), s.NoShrink(true))
 }
 
 // side is the side of a diff: the new file's lines, or the old file's.
@@ -98,13 +79,11 @@ const (
 	sideOld
 )
 
-// spanKey identifies the code of a line on one side, in the light or the
-// dark.
+// spanKey identifies the code of a line on one side.
 type spanKey struct {
 	hunk, index int32
 	num         int32
 	side        side
-	dark        bool
 }
 
 type gapShown struct{ top, bottom int }
@@ -138,6 +117,9 @@ type row struct {
 	// lines it hides.
 	gap   int32
 	count int32
+	// rev counts the publishes of the rows: a row shown anew has a new
+	// one, so that the list makes its elements again.
+	rev uint32
 }
 
 // banner reports whether the row stands above the files: the commit's
@@ -364,7 +346,6 @@ func (w *window) buildRows() {
 		rows = append(rows, row{kind: rowEnd, file: idx})
 	}
 	w.rows = rows
-	w.rowsDirty = false
 }
 
 // appendContext adds a line of context the user expanded.

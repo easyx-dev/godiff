@@ -34,11 +34,11 @@ func TestIcons(t *testing.T) {
 			t.Fatalf("no icon for %s", token)
 		}
 		ic := icons[token]
-		if ic.SVG == nil || ic.Light.A == 0 || ic.Dark.A == 0 {
+		if ic.SVG == nil || !ic.Color.IsSet() {
 			t.Errorf("%s: %+v", token, ic)
 		}
 	}
-	if i := For("main.go"); i.Token != "go" || i.Color(true) == i.Color(false) {
+	if i := For("main.go"); i.Token != "go" || !i.Color.IsSet() {
 		t.Errorf("go icon %+v", i)
 	}
 }

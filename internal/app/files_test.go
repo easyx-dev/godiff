@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/easyx-dev/godiff/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestFilterCap: a query matches most of a repository, and the tree keeps
@@ -33,7 +34,8 @@ func TestReloadFile(t *testing.T) {
 	dir := testRepo(t)
 	writeFile(t, dir, "notes.md", "# One\n\nfirst.\n")
 	w, tt := newTestWindow(t, dir)
-	w.tab, w.sidebarShown = 2, true
+	w.setTab(2)
+	w.setSidebarShown(true)
 	tt.Frame()
 	w.openFile("notes.md")
 	tt.Frame()
@@ -41,6 +43,7 @@ func TestReloadFile(t *testing.T) {
 		t.Fatalf("data %q", got)
 	}
 	w.browse.source = true
+	w.publishFileBody()
 	tt.Frame()
 	ed := w.browse.editor
 	if ed == nil || !strings.Contains(ed.Buffer.String(), "One") {
@@ -61,6 +64,7 @@ func TestReloadFile(t *testing.T) {
 		t.Errorf("the change did not show: %q", ed.Buffer.String())
 	}
 	w.browse.source = false
+	w.publishFileBody()
 	tt.Frame()
 	if !tt.HasText("Two") {
 		t.Errorf("the preview did not render the change: %q", tt.Texts())
@@ -82,7 +86,8 @@ func TestFilesTab(t *testing.T) {
 	writeFile(t, dir, "ignored/secret.txt", "hidden\n")
 
 	w, tt := newTestWindow(t, dir)
-	w.tab, w.sidebarShown = 2, true
+	w.setTab(2)
+	w.setSidebarShown(true)
 	tt.Frame()
 	tt.Frame()
 	// The tree lists the work tree, changed files beside the others, the
@@ -99,7 +104,7 @@ func TestFilesTab(t *testing.T) {
 	}
 	// Opening a directory shows the files it holds, ignored ones too.
 	if box, ok := tt.Find("ignored"); ok {
-		tt.ClickAt(box.X+box.W/2, box.Y+box.H/2)
+		tt.ClickAt(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 		tt.Frame()
 		if !w.browse.open["ignored"] {
 			t.Error("ignored did not open")
@@ -124,7 +129,7 @@ func TestFilesTab(t *testing.T) {
 	if !ok {
 		t.Fatal("no docs row")
 	}
-	tt.ClickAt(box.X+box.W/2, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tt.Frame()
 	if !w.browse.open["docs"] {
 		t.Error("docs did not open")
@@ -155,12 +160,14 @@ func TestFilesTab(t *testing.T) {
 	tt.Frame()
 	// Its source is the text itself, in the read-only editor.
 	w.browse.source = true
+	w.publishFileBody()
 	tt.Frame()
 	if st := w.browse.editor; st == nil || !strings.Contains(st.Buffer.String(), "Hello") {
 		t.Fatalf("source editor %v", st)
 	}
 	snapshot(t, tt, "files-source")
 	w.browse.source = false
+	w.publishFileBody()
 	// A picture is decoded and shown.
 	w.openFile("logo.png")
 	tt.Frame()
@@ -212,7 +219,9 @@ func TestFilesTab(t *testing.T) {
 	}
 	// The filter keeps the files that match and their directories.
 	w.browse.filter = "README"
+	w.browse.filterV.Set("README")
 	w.filterFiles()
+	w.publishBrowse()
 	tt.Frame()
 	if !tt.HasText("README.md") {
 		t.Errorf("filter hid the file: %q", tt.Texts())

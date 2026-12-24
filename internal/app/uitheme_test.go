@@ -1,12 +1,19 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func TestUIFontSize(t *testing.T) {
 	cfg.Update(func(s *Settings) { s.UIFontSize, s.UIFontFamily = 0, "" })
 	t.Cleanup(func() { cfg.Update(func(s *Settings) { s.UIFontSize, s.UIFontFamily = 0, "" }) })
 	w, tt := newTestWindow(t, testRepo(t))
-	tt.Frame()
+	// The window follows the system's appearance, which the tester
+	// records, so that the theme goes back to it when the settings say
+	// so.
+	tt.SetDark(false)
 	before, ok := tt.Find("Total:")
 	if !ok {
 		t.Fatalf("texts %q", tt.Texts())
@@ -26,8 +33,8 @@ func TestUIFontSize(t *testing.T) {
 	if got := w.lineHeight(); got != 21 {
 		t.Errorf("the code's line height changed: %v", got)
 	}
-	if got := uiSize(13); got <= 13 {
-		t.Errorf("uiSize(13) = %v", got)
+	if got := typeScale(17); got <= 1 {
+		t.Errorf("typeScale(17) = %v", got)
 	}
 
 	// The system's own size again.
@@ -58,7 +65,7 @@ func TestUIFontFamily(t *testing.T) {
 	}
 	cfg.Update(func(s *Settings) { s.UIFontFamily = family })
 	tt.Frame()
-	if uiThemed.Font != family {
-		t.Errorf("the frame's theme draws %q, want %q", uiThemed.Font, family)
+	if t2 := themeFor(ui.LightTheme(), cfg.Get(), ui.Preferences{TextScale: 1}); t2 == nil || t2.Font != family {
+		t.Errorf("the window's theme draws %+v, want %q", t2, family)
 	}
 }

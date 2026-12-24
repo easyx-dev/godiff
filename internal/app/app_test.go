@@ -18,6 +18,7 @@ import (
 	"github.com/easyx-dev/godiff/internal/git"
 	"github.com/easyx-dev/godiff/locales"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,6 +26,8 @@ func TestMain(m *testing.M) {
 	// Keep the user's settings out of the tests, and the tests' out of them.
 	dir, _ := os.MkdirTemp("", "godiff-config")
 	cfg = config.Open(filepath.Join(dir, "godiff.jsonc"))
+	settingsV.Set(cfg.Get())
+	cfg.OnChange(func(s Settings) { settingsV.Set(s) })
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -97,8 +100,10 @@ func newTestWindow(t *testing.T, dir string) (*window, *ui.Tester) {
 		t.Fatal(err)
 	}
 	w := newWindow(repo, source{})
-	w.settings = config.DefaultSettings()
+	w.settings = cfg.Get()
 	w.sidebarShown, w.sidebarWidth = true, sidebarDefault
+	w.sidebarShownV.Set(true)
+	w.sidebarWidthV.Set(sidebarDefault)
 	w.load()
 	w.loadHistory()
 	tt := ui.NewTester(w.view, 1280, 860)
@@ -178,12 +183,15 @@ func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 			switch name {
 			case "filter":
 				w.filter = "no-such-file"
+				w.filterV.Set("no-such-file")
 				w.buildTree()
-				w.rowsDirty = true
+				w.publishTree()
+				w.publishRows()
 			case "load error":
 				w.loadErr = errors.New("unable to load changes")
+				w.loadErrV.Set(w.loadErr)
 			case "commit":
-				w.commitOpen = true
+				w.toggleCommitOpen(true)
 			}
 			// A request to focus the review waits until its list returns.
 			w.focusList = true
@@ -201,8 +209,12 @@ func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 			}
 
 			w.filter, w.loadErr, w.commitOpen = "", nil, false
+			w.filterV.Set("")
+			w.loadErrV.Set(nil)
+			w.commitOpenV.Set(false)
 			w.buildTree()
-			w.rowsDirty = true
+			w.publishTree()
+			w.publishRows()
 			tt.Frame()
 			if !tt.Focused("Changes") || w.focusList {
 				t.Fatal("the returning review did not take focus")
@@ -218,6 +230,7 @@ func TestReviewListReturnsAfterEmptyView(t *testing.T) {
 func TestFind(t *testing.T) {
 	w, tt := newTestWindow(t, testRepo(t))
 	w.finding = true
+	w.findingV.Set(true)
 	tt.Frame()
 	tt.Type("hi")
 	tt.Frame()
@@ -318,7 +331,7 @@ func TestHistoryTakesFocus(t *testing.T) {
 func TestPalette(t *testing.T) {
 	cfg.Update(func(s *Settings) { s.DiffStyle = "split" })
 	w, tt := newTestWindow(t, testRepo(t))
-	w.paletteOpen = true
+	w.paletteOpenAt(true)
 	tt.Frame()
 	tt.Type("toggle diff layout")
 	tt.Frame()
@@ -338,7 +351,7 @@ func TestTree(t *testing.T) {
 	if !ok {
 		t.Fatal("no old.txt")
 	}
-	tt.ClickAt(box.X+4, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + 4, Y: box.Y + box.H/2})
 	tt.Frame()
 	if w.files[w.current].Path != "old.txt" || w.treeSel != "f:old.txt" {
 		t.Fatalf("current %s, chosen %q", w.files[w.current].Path, w.treeSel)
@@ -355,6 +368,7 @@ func TestTree(t *testing.T) {
 	snapshot(t, tt, "tree")
 	// Left on a directory closes it.
 	w.treeSel = "d:docs"
+	w.treeSelV.Set("d:docs")
 	tt.Key(0, ui.KeyLeft)
 	tt.Frame()
 	if !w.closedDirs["d:docs"] || len(w.visibleTree()) != 5 {
@@ -379,16 +393,16 @@ func TestHorizontalScroll(t *testing.T) {
 		t.Fatal("no main.go")
 	}
 	// The surface scrolls the file under the pointer sideways.
-	tt.Move(box.X+40, box.Y+box.H/2)
+	tt.MoveTo(ui.Point{X: box.X + 40, Y: box.Y + box.H/2})
 	tt.Frame()
-	tt.Scroll(box.X+40, box.Y+box.H/2, 120, 0)
+	tt.Scroll(ui.Point{X: box.X + 40, Y: box.Y + box.H/2}, 120, 0)
 	tt.Frame()
-	if w.hscroll["main.go"] <= 0 {
+	if w.hscrollAt("main.go").Peek() <= 0 {
 		t.Errorf("hscroll %v", w.hscroll)
 	}
-	tt.Scroll(box.X+40, box.Y+box.H/2, 0, 40)
+	tt.Scroll(ui.Point{X: box.X + 40, Y: box.Y + box.H/2}, 0, 40)
 	tt.Frame()
-	if w.hscroll["main.go"] <= 0 {
+	if w.hscrollAt("main.go").Peek() <= 0 {
 		t.Errorf("vertical scroll changed hscroll %v", w.hscroll)
 	}
 	snapshot(t, tt, "hscroll")
@@ -510,7 +524,7 @@ func TestSettingsPage(t *testing.T) {
 	if !ok {
 		t.Fatal("no Light segment")
 	}
-	tt.ClickAt(box.X+box.W/2, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tt.Frame()
 	if cfg.Get().Theme != "light" {
 		t.Errorf("theme %s", cfg.Get().Theme)
@@ -520,7 +534,7 @@ func TestSettingsPage(t *testing.T) {
 	if !ok {
 		t.Fatal("no Word wrap field")
 	}
-	tt.ClickAt(label.X+label.W/2, label.Y+label.H/2)
+	tt.ClickAt(ui.Point{X: label.X + label.W/2, Y: label.Y + label.H/2})
 	tt.Frame()
 	tt.Frame()
 	if !cfg.Get().WordWrap {
@@ -546,9 +560,9 @@ func TestHoverCursor(t *testing.T) {
 	if !ok {
 		t.Fatal("no main.go")
 	}
-	tt.Move(box.X+box.W/2, box.Y+box.H/2)
+	tt.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorPointer {
+	if got := tt.Cursor(); got != style.CursorPointer {
 		t.Errorf("cursor %v, want pointer", got)
 	}
 }
@@ -571,15 +585,15 @@ func TestSelectCode(t *testing.T) {
 		t.Fatalf("no code line; texts %q", tt.Texts())
 	}
 	// The pointer over code is an I-beam.
-	tt.Move(box.X+6, box.Y+box.H/2)
+	tt.MoveTo(ui.Point{X: box.X + 6, Y: box.Y + box.H/2})
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorText {
+	if got := tt.Cursor(); got != style.CursorText {
 		t.Errorf("cursor over code %v, want text", got)
 	}
 	// Dragging the pointer down the lines, then Cmd+C copies them.
-	tt.Press(box.X+6, box.Y+box.H/2)
-	tt.Move(box.X+6, box.Y+60)
-	tt.Release(box.X+6, box.Y+60)
+	tt.Press(ui.Point{X: box.X + 6, Y: box.Y + box.H/2}, 0)
+	tt.MoveTo(ui.Point{X: box.X + 6, Y: box.Y + 60})
+	tt.Release(ui.Point{X: box.X + 6, Y: box.Y + 60})
 	tt.Frame()
 	snapshot(t, tt, "select-code")
 	tt.Key(ui.Cmd, ui.KeyC)
@@ -695,7 +709,7 @@ func TestDiffLineCopiesPathWithLine(t *testing.T) {
 		t.Fatalf("no code line; texts %q", tt.Texts())
 	}
 	// The code's text has a menu of its own, so the row's opens clear of it.
-	tt.RightClickAt(box.X+box.W+8, box.Y+box.H/2)
+	tt.RightClickAt(ui.Point{X: box.X + box.W + 8, Y: box.Y + box.H/2})
 	menu := tt.Menu()
 	if !slices.Contains(menu, locales.CopyPathWithLine()) || !slices.Contains(menu, fileManagerLabel()) {
 		t.Fatalf("menu %q, want the path with its line and the file manager", menu)
@@ -708,5 +722,27 @@ func TestDiffLineCopiesPathWithLine(t *testing.T) {
 	}
 	if got, want := tt.Clipboard(), "main.go:1"; got != want {
 		t.Errorf("clipboard %q, want %q", got, want)
+	}
+}
+
+// TestPaletteReopensAfterEscape: closing the command bar with Escape
+// leaves the shortcut to open it with one press again.
+func TestPaletteReopensAfterEscape(t *testing.T) {
+	w, tt := newTestWindow(t, testRepo(t))
+	tt.Frame()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	if !w.paletteOpenV.Peek() {
+		t.Fatal("the shortcut did not open the command bar")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if w.paletteOpenV.Peek() {
+		t.Fatal("Escape did not close the command bar")
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	if !w.paletteOpenV.Peek() || !w.paletteOpen {
+		t.Fatalf("the shortcut did not open the command bar again: signal %v, model %v", w.paletteOpenV.Peek(), w.paletteOpen)
 	}
 }
