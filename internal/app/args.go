@@ -14,7 +14,8 @@ const usage = `Usage: godiff [<commit> | <branch>] [<path>]
 
 Review the uncommitted changes of the Git repository at <path> (default:
 the current directory), a commit, or the work tree's changes since it
-branched off <branch>.
+branched off <branch>. A path to a file opens its repository with the
+file shown in the Files tab.
 
 Options:
   --commit <ref>   review a commit
@@ -23,10 +24,12 @@ Options:
   -h, --help       show this help
 `
 
-// request is what a command line asks to open.
+// request is what a command line asks to open: a repository, its source,
+// and the file of it to show, "" for none.
 type request struct {
-	dir string
-	src source
+	dir  string
+	src  source
+	file string
 }
 
 var commitLike = regexp.MustCompile(`^([0-9a-fA-F]{4,64}|(HEAD|@)([~^][0-9]*)*|.*[~^].*|.*@\{.*\})$`)
@@ -55,7 +58,7 @@ func parseArgs(args []string, dir string) (request, error) {
 		case strings.HasPrefix(a, "-"):
 			return req, fmt.Errorf("unknown option %s", a)
 		case strings.HasPrefix(a, "/") || strings.HasPrefix(a, "./") || strings.HasPrefix(a, "../") || strings.HasPrefix(a, "~"):
-			req.dir = resolve(dir, a)
+			setPath(&req, resolve(dir, a))
 		default:
 			refs = append(refs, a)
 		}
@@ -63,6 +66,10 @@ func parseArgs(args []string, dir string) (request, error) {
 	for _, a := range refs {
 		if fi, err := os.Stat(resolve(dir, a)); err == nil && fi.IsDir() && !commitLike.MatchString(a) {
 			req.dir = resolve(dir, a)
+			continue
+		}
+		if fi, err := os.Stat(resolve(dir, a)); err == nil && !fi.IsDir() && !commitLike.MatchString(a) {
+			setPath(&req, resolve(dir, a))
 			continue
 		}
 		if req.src.kind != sourceWorkingTree {
@@ -88,6 +95,18 @@ func parseArgs(args []string, dir string) (request, error) {
 }
 
 var errHelp = fmt.Errorf("help")
+
+// setPath records a path the command line names: the file to show when it
+// is one, and the directory holding it, the repository's own otherwise.
+func setPath(req *request, p string) {
+	if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+		req.file = p
+		req.dir = filepath.Dir(p)
+		return
+	}
+	req.dir = p
+	req.file = ""
+}
 
 func resolve(dir, p string) string {
 	if strings.HasPrefix(p, "~/") {

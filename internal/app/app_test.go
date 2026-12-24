@@ -439,21 +439,25 @@ func TestParseArgs(t *testing.T) {
 		args []string
 		want source
 		dir  string
+		file string
 	}{
-		{nil, source{}, dir},
-		{[]string{"HEAD"}, source{kind: sourceCommit, ref: "HEAD"}, dir},
-		{[]string{"feature"}, source{kind: sourceBranch, ref: "feature"}, dir},
-		{[]string{"--commit", "main"}, source{kind: sourceCommit, ref: "main"}, dir},
-		{[]string{"docs"}, source{}, filepath.Join(dir, "docs")},
-		{[]string{"HEAD~0", "./docs"}, source{kind: sourceCommit, ref: "HEAD~0"}, filepath.Join(dir, "docs")},
+		{nil, source{}, dir, ""},
+		{[]string{"HEAD"}, source{kind: sourceCommit, ref: "HEAD"}, dir, ""},
+		{[]string{"feature"}, source{kind: sourceBranch, ref: "feature"}, dir, ""},
+		{[]string{"--commit", "main"}, source{kind: sourceCommit, ref: "main"}, dir, ""},
+		{[]string{"docs"}, source{}, filepath.Join(dir, "docs"), ""},
+		{[]string{"HEAD~0", "./docs"}, source{kind: sourceCommit, ref: "HEAD~0"}, filepath.Join(dir, "docs"), ""},
+		{[]string{"main.go"}, source{}, dir, filepath.Join(dir, "main.go")},
+		{[]string{"./main.go"}, source{}, dir, filepath.Join(dir, "main.go")},
+		{[]string{"docs/long.txt"}, source{}, filepath.Join(dir, "docs"), filepath.Join(dir, "docs", "long.txt")},
 	} {
 		req, err := parseArgs(tc.args, dir)
 		if err != nil {
 			t.Errorf("%v: %v", tc.args, err)
 			continue
 		}
-		if req.src != tc.want || req.dir != tc.dir {
-			t.Errorf("%v: got %+v in %s", tc.args, req.src, req.dir)
+		if req.src != tc.want || req.dir != tc.dir || req.file != tc.file {
+			t.Errorf("%v: got %+v, file %q; want %+v in %s, file %q", tc.args, req.src, req.file, tc.want, tc.dir, tc.file)
 		}
 	}
 	if _, err := parseArgs([]string{"nonexistent-ref"}, dir); err == nil {

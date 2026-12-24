@@ -46,11 +46,14 @@ type browseState struct {
 	filterFocus bool
 	sel         string // the row chosen, a path
 	row         int    // its row, -1 for none
-	list        ui.ListState
-	loaded      bool
-	loading     bool
-	err         error
-	gen         int // counts loads, to drop the results of older ones
+	// pending is the path to choose once the tree holds its directories,
+	// as the tree is read.
+	pending string
+	list    ui.ListState
+	loaded  bool
+	loading bool
+	err     error
+	gen     int // counts loads, to drop the results of older ones
 
 	// The file shown: its path, the absolute path it reads from, its
 	// content, and what the viewer made of it.
@@ -270,6 +273,10 @@ func (w *window) readDir(dir string) {
 				b.err = err
 			}
 			w.setEntries(dir, e)
+			if b.pending != "" {
+				// The tree read the directory holding the file to choose.
+				w.selectPath(b.pending)
+			}
 			if dir == "" {
 				b.loaded = true
 			}
@@ -372,7 +379,6 @@ func (w *window) loadFiles() {
 		read = append(read, dir)
 	}
 	read = append(read, "")
-	sel := b.sel
 	repo := w.repo
 	w.background(func() {
 		paths, err := repo.Files()
@@ -406,10 +412,16 @@ func (w *window) loadFiles() {
 				b.err = rootErr
 			}
 			// The row chosen is found again by its path, or left to none,
-			// and the filter's own tree is built again.
+			// and the filter's own tree is built again: a row chosen while
+			// the directories were read, as the file a command opened,
+			// keeps its place.
+			sel, pending := b.sel, b.pending
 			b.sel, b.row = "", -1
 			if !b.filtering() {
 				w.selectPath(sel)
+				if pending != "" {
+					w.selectPath(pending)
+				}
 			}
 			w.filterFiles()
 		})
@@ -486,24 +498,65 @@ func pathIndex(paths []string) (map[string][]browseEntry, map[string]bool) {
 	return view, dirs
 }
 
-// selectPath chooses a path's row again, when the tree still shows it, and
-// leaves the tree to none when it does not.
+// selectPath chooses a path's row again, when the tree shows it. A path
+// the tree does not hold yet waits for the directories holding it to be
+// read: a read that finishes chooses it again. Nothing waits for a path
+// that its directory, read already, does not hold.
 func (w *window) selectPath(path string) {
 	if path == "" {
 		return
 	}
+	b := &w.browse
 	dir, name := splitPath(path)
+	found := false
 	for _, e := range w.treeEntries(dir) {
 		if e.name == name {
-			for i, r := range w.browseRows() {
-				if r.key == path {
-					w.browse.sel, w.browse.row = path, i
-					return
-				}
-			}
+			found = true
+			break
 		}
 	}
-	w.browse.sel, w.browse.row = "", -1
+	if !found {
+		if b.sel == path {
+			b.sel, b.row = "", -1
+		}
+		if _, read := b.dirs[dir]; read && b.pending == path {
+			b.pending = ""
+		}
+		return
+	}
+	for i, r := range w.browseRows() {
+		if r.key == path {
+			b.sel, b.row = path, i
+			b.list.ScrollIntoView(i)
+			if b.pending == path {
+				b.pending = ""
+			}
+			return
+		}
+	}
+	// The directories holding it are still being read: pending waits, and
+	// the read that finishes chooses the row.
+}
+
+// showFile shows a file of the work tree in the Files tab, its tree open
+// on the directories holding it and its row chosen.
+func (w *window) showFile(path string) {
+	b := &w.browse
+	w.tab, w.sidebarShown = 2, true
+	if b.filtering() {
+		b.filter = ""
+		w.filterFiles()
+	}
+	dir, _ := splitPath(path)
+	for dir != "" {
+		b.open[dir] = true
+		dir, _ = splitPath(dir)
+	}
+	b.pending = path
+	w.openFile(path)
+	if b.filePath == path {
+		w.selectPath(path)
+	}
 }
 
 // filesSidebar is the Files tab in the sidebar: the tree of the work tree,

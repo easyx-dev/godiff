@@ -1,0 +1,21 @@
+[
+  { "ext": ["md", "markdown", "mdown", "mkd", "mdx"], "name": "Markdown Document", "mimeType": "text/markdown" },
+  { "ext": ["txt", "text", "log"], "name": "Plain Text", "mimeType": "text/plain" },
+  { "ext": ["js", "mjs", "cjs", "jsx"], "name": "JavaScript", "mimeType": "text/javascript" },
+  { "ext": ["ts", "mts", "cts", "tsx"], "name": "TypeScript" },
+  { "ext": ["json", "jsonc", "json5"], "name": "JSON", "mimeType": "application/json" },
+  { "ext": ["html", "htm"], "name": "HTML", "mimeType": "text/html" },
+  { "ext": ["css"], "name": "CSS", "mimeType": "text/css" },
+  { "ext": ["xml"], "name": "XML", "mimeType": "application/xml" },
+  { "ext": ["yaml", "yml"], "name": "YAML", "mimeType": "application/yaml" },
+  { "ext": ["toml"], "name": "TOML", "mimeType": "application/toml" },
+  { "ext": ["go"], "name": "Go Source" },
+  { "ext": ["py", "pyw"], "name": "Python Source" },
+  { "ext": ["sh", "bash", "zsh"], "name": "Shell Script" },
+  { "ext": ["sql"], "name": "SQL" },
+  { "ext": ["c", "h"], "name": "C Source" },
+  { "ext": ["cc", "cpp", "cxx", "hpp", "hh"], "name": "C++ Source" },
+  { "ext": ["java"], "name": "Java Source" },
+  { "ext": ["rs"], "name": "Rust Source" },
+  { "ext": ["rb"], "name": "Ruby Source" }
+]

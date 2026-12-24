@@ -60,6 +60,7 @@ func buildMenu() *mygo.Menu {
 			{Label: locales.AppSettings(), Accelerator: "CmdOrCtrl+,", Click: inWindow(func(w *window) { w.openSettings() })},
 			{Label: locales.AppConfigFile(), Click: func(*mygo.MenuItem, *mygo.Window) { openConfig() }},
 			{Label: locales.AppInstallCLI(), Hidden: runtime.GOOS == "windows", Click: func(*mygo.MenuItem, *mygo.Window) { cli.Install() }},
+			{Label: locales.AppFileAssociations(), Hidden: runtime.GOOS != "darwin", Click: func(*mygo.MenuItem, *mygo.Window) { showFileAssociations() }},
 			mygo.Separator(),
 			{Role: mygo.RoleServices},
 			mygo.Separator(),

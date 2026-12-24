@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +37,10 @@ var (
 	frames   []*frame
 	// active is the frame with the focus, where a project opens.
 	active *frame
+	// openMu serializes opening repositories from outside the UI: the
+	// command line and the system's open events may both name a file at
+	// once, and it opens as one tab of one frame.
+	openMu sync.Mutex
 )
 
 // newFrame makes a window for projects.
@@ -76,19 +82,67 @@ func newFrame() *frame {
 	return f
 }
 
+// targetFrame returns the frame with the focus, or a new one, where a
+// project opens.
+func targetFrame() *frame {
+	framesMu.Lock()
+	f := active
+	framesMu.Unlock()
+	if f == nil || f.win == nil || f.win.IsDestroyed() {
+		return newFrame()
+	}
+	return f
+}
+
 // openProject opens the repository holding dir as a tab of the frame with
 // the focus, or of a new frame.
 func openProject(dir string, src source) error {
-	framesMu.Lock()
-	f := active
-	if f == nil || f.win == nil || f.win.IsDestroyed() {
-		f = nil
+	openMu.Lock()
+	defer openMu.Unlock()
+	return openProjectTo(targetFrame(), dir, src)
+}
+
+// openFileProject opens the repository holding the file at path, with the
+// file shown in the Files tab.
+func openFileProject(path string) error {
+	openMu.Lock()
+	defer openMu.Unlock()
+	return openFileTo(targetFrame(), path)
+}
+
+// openFileTo opens the repository holding the file at path as a tab of f,
+// with the file shown in the Files tab.
+func openFileTo(f *frame, path string) error {
+	repo, err := git.Open(path)
+	if err != nil {
+		return err
 	}
-	framesMu.Unlock()
-	if f == nil {
-		f = newFrame()
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
 	}
-	return openProjectTo(f, dir, src)
+	// The path of the repository is the one git names, with the links of
+	// the filesystem resolved.
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	root := repo.Root
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("godiff: %q is not a file of the repository", path)
+	}
+	p := f.open(repo, source{kind: sourceWorkingTree})
+	rel = filepath.ToSlash(rel)
+	show := func() { p.showFile(rel) }
+	if f.win == nil {
+		show()
+	} else {
+		f.win.Update(show)
+	}
+	return nil
 }
 
 // openProjectTo opens the repository holding dir as a tab of f.
@@ -104,49 +158,49 @@ func openProjectTo(f *frame, dir string, src source) error {
 		}
 		src.ref = hash
 	}
-	return f.open(repo, src)
+	f.open(repo, src)
+	return nil
 }
 
 // open adds a repository to the frame, or brings the tab of one already
-// open to the front.
-func (f *frame) open(repo *git.Repo, src source) error {
+// open to the front, and returns its project.
+func (f *frame) open(repo *git.Repo, src source) *window {
 	f.mu.Lock()
-	var found *window
 	for _, p := range f.projects {
 		if p.repo.Root == repo.Root {
-			found = p
-			break
+			f.mu.Unlock()
+			f.show()
+			bring := func() {
+				if p.source != src {
+					p.setSource(src)
+				}
+				if i := f.indexOf(p); i >= 0 {
+					f.switchTab(i)
+				}
+			}
+			if f.win == nil {
+				bring()
+			} else {
+				f.win.Update(bring)
+			}
+			return p
 		}
 	}
-	f.mu.Unlock()
-	if found != nil {
-		f.show()
-		bring := func() {
-			if found.source != src {
-				found.setSource(src)
-			}
-			if i := f.indexOf(found); i >= 0 {
-				f.switchTab(i)
-			}
-		}
-		if f.win == nil {
-			bring()
-		} else {
-			f.win.Update(bring)
-		}
-		return nil
-	}
-
 	p := newWindow(repo, src)
 	p.frame = f
 	p.win = f.win
 	p.stop = make(chan struct{})
+	// The project joins the frame before it loads, so that an open of the
+	// same repository that comes meanwhile finds it.
+	f.projects = append(f.projects, p)
+	f.mu.Unlock()
+
 	go noteRecent(repo.Root)
 	// The tab, the loads that change what its view shows, and the saved
 	// workspace run on the main thread: the frame may already be drawing
 	// its other projects.
 	addTab := func() {
-		f.append(p)
+		f.focusTab(p)
 		if f.win != nil {
 			f.win.SetTitle(windowTitle(p.repo.Root, p.source))
 			f.win.Invalidate()
@@ -164,7 +218,7 @@ func (f *frame) open(repo *git.Repo, src source) error {
 	go p.watch(p.stop)
 	p.captureIfAsked()
 	f.show()
-	return nil
+	return p
 }
 
 // indexOf returns where the frame shows p, -1 when it does not.
@@ -179,13 +233,17 @@ func (f *frame) indexOf(p *window) int {
 	return -1
 }
 
-// append makes p the last tab of the frame, and the one shown.
-func (f *frame) append(p *window) {
+// focusTab makes p the tab of the frame shown.
+func (f *frame) focusTab(p *window) {
 	f.mu.Lock()
-	f.projects = append(f.projects, p)
-	f.current = len(f.projects) - 1
-	f.revealTab = true
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	for i, q := range f.projects {
+		if q == p {
+			f.current = i
+			f.revealTab = true
+			return
+		}
+	}
 }
 
 // show brings the frame to the front.

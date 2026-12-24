@@ -79,6 +79,12 @@ func open(req request, fromUser bool) {
 			return
 		}
 	}
+	if req.file != "" {
+		if err := openFileProject(req.file); err != nil {
+			showWelcome(err)
+		}
+		return
+	}
 	if err := openProject(req.dir, req.src); err != nil {
 		showWelcome(err)
 	}
@@ -172,7 +178,14 @@ func Main() {
 		go open(req, true)
 	})
 	mygo.App.OnOpenFile(func(path string) {
-		go open(request{dir: path}, true)
+		// A file opened from the file manager or the command line: its
+		// repository, with the file in the Files tab.
+		req, err := parseArgs([]string{path}, "/")
+		if err != nil {
+			go mygo.Dialog.Error("Godiff", err.Error())
+			return
+		}
+		go open(req, true)
 	})
 	state.Open() // before the menu, which lists the recent repositories
 	mygo.App.OnQuit(func() { state.Flush() })

@@ -40,6 +40,10 @@ type storeData struct {
 	ActiveWindow int        `json:"activeWindow,omitempty"`
 	// LastRepository is the repository opened last, as kept before Recent.
 	LastRepository string `json:"lastRepository,omitempty"`
+	// FileHandlers maps an extension to the application the system opened
+	// its files with before Godiff took the place, so that unassociating
+	// hands them back.
+	FileHandlers map[string]FileHandler `json:"fileHandlers,omitempty"`
 }
 
 // maxRecent is how many repositories File → Open Recent lists.
@@ -205,6 +209,37 @@ func (s *Store) Flush() {
 	if s.saveTimer != nil {
 		s.saveTimer.Stop()
 		s.saveTimer = nil
+	}
+	s.mu.Unlock()
+	s.Save()
+}
+
+// FileHandler is an application the system opens a kind of file with: its
+// bundle identifier, and the name it shows by.
+type FileHandler struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FileHandler returns the application that opened the files of ext before
+// Godiff did, the zero value for none.
+func (s *Store) FileHandler(ext string) FileHandler {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.FileHandlers[ext]
+}
+
+// SetFileHandler remembers the application that opened the files of ext
+// before Godiff did, and forgets it for the zero value.
+func (s *Store) SetFileHandler(ext string, h FileHandler) {
+	s.mu.Lock()
+	if h.ID == "" {
+		delete(s.data.FileHandlers, ext)
+	} else {
+		if s.data.FileHandlers == nil {
+			s.data.FileHandlers = map[string]FileHandler{}
+		}
+		s.data.FileHandlers[ext] = h
 	}
 	s.mu.Unlock()
 	s.Save()

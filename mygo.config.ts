@@ -12,6 +12,22 @@ const { version } = JSON.parse(
   readFileSync(new URL("./version.json", import.meta.url), "utf8"),
 );
 
+// One list of the file types the app opens, which internal/fileassoc
+// reads too: the app registers these with the system's file manager, and
+// offers to become their default application.
+const fileTypes = JSON.parse(
+  readFileSync(
+    new URL("./internal/fileassoc/types.json", import.meta.url),
+    "utf8",
+  ),
+);
+const fileAssociations = fileTypes.map(({ ext, name, mimeType }) => ({
+  ext,
+  name,
+  ...(mimeType ? { mimeType } : {}),
+  role: "Viewer",
+}));
+
 const signingIdentity = process.env.MACOS_SIGNING_IDENTITY;
 const notaryKeychain = process.env.NOTARY_KEYCHAIN;
 const windowsCertificate = process.env.WINDOWS_CERTIFICATE_FILE;
@@ -23,6 +39,7 @@ export default {
   copyright: "© 2026 easyx-dev",
   icon: "internal/app/icon.png",
   i18n: { dir: "locales", source: "en" },
+  fileAssociations,
   main: "./cmd/godiff",
   out: "build",
   updates: {

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -223,4 +224,92 @@ func TestFilesTab(t *testing.T) {
 		t.Errorf("no match count: %q", tt.Texts())
 	}
 	snapshot(t, tt, "files-filter")
+}
+
+// TestShowFile: showing a file opens the Files tab on the directories
+// holding it, shows it in the viewer and chooses its row.
+func TestShowFile(t *testing.T) {
+	dir := testRepo(t)
+	w, tt := newTestWindow(t, dir)
+	w.showFile("docs/long.txt")
+	tt.Frame()
+	tt.Frame()
+	if w.tab != 2 || !w.sidebarShown {
+		t.Fatalf("tab %d, sidebar %v", w.tab, w.sidebarShown)
+	}
+	if w.browse.filePath != "docs/long.txt" {
+		t.Fatalf("file %q", w.browse.filePath)
+	}
+	if !w.browse.open["docs"] {
+		t.Error("docs is not open")
+	}
+	if w.browse.sel != "docs/long.txt" {
+		t.Errorf("chosen %q", w.browse.sel)
+	}
+	if w.browse.data == nil {
+		t.Error("the file is not read")
+	}
+	if !tt.HasText("long.txt") {
+		t.Errorf("the tree does not show docs/long.txt: %q", tt.Texts())
+	}
+}
+
+// TestShowFileWaitsForRoot: the directory holding the file may be read
+// before the tree's root is: the row is chosen once the root comes, not
+// given up when the row does not show yet.
+func TestShowFileWaitsForRoot(t *testing.T) {
+	dir := testRepo(t)
+	w, tt := newTestWindow(t, dir)
+	w.hold = true
+	w.showFile("docs/long.txt")
+	run := func(n int) {
+		t.Helper()
+		for i := 0; i < n && len(w.held) > 0; i++ {
+			fn := w.held[0]
+			w.held = w.held[1:]
+			fn()
+		}
+	}
+	// Only docs is read first: its entries hold the file, whose row still
+	// waits on the root.
+	run(1)
+	if w.browse.pending != "docs/long.txt" {
+		t.Fatalf("pending %q after the directory read", w.browse.pending)
+	}
+	if w.browse.sel != "" {
+		t.Fatalf("chosen %q before the root is read", w.browse.sel)
+	}
+	w.hold = false
+	run(len(w.held))
+	tt.Frame()
+	tt.Frame()
+	if w.browse.sel != "docs/long.txt" || w.browse.pending != "" {
+		t.Errorf("chosen %q, pending %q", w.browse.sel, w.browse.pending)
+	}
+}
+
+// TestOpenFileTo: a file opens its repository in a frame, with the file
+// shown, and one already open brings its tab to the front.
+func TestOpenFileTo(t *testing.T) {
+	dir := testRepo(t)
+	f, tt := newTestFrame(t, dir)
+	if err := openFileTo(f, filepath.Join(dir, "docs", "long.txt")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	p := f.currentProject()
+	if p == nil || p.browse.filePath != "docs/long.txt" || p.tab != 2 {
+		t.Fatalf("project %+v", p)
+	}
+	if len(f.projects) != 1 {
+		t.Errorf("%d projects", len(f.projects))
+	}
+	if err := openFileTo(f, filepath.Join(dir, "main.go")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(f.projects) != 1 || f.currentProject().browse.filePath != "main.go" {
+		t.Fatalf("projects %d, file %q", len(f.projects), f.currentProject().browse.filePath)
+	}
 }

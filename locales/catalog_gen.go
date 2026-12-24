@@ -74,6 +74,96 @@ func (msgs Messages) AppInstallCLI() string {
 	return Catalog.Format(msgs.locale, "appInstallCLI", nil)
 }
 
+// AppFileAssociations says "Default File Types…"
+// in the language the app shows.
+func AppFileAssociations() string { return In(i18n.Locale()).AppFileAssociations() }
+
+// AppFileAssociations says "Default File Types…"
+// in the language of msgs.
+func (msgs Messages) AppFileAssociations() string {
+	return Catalog.Format(msgs.locale, "appFileAssociations", nil)
+}
+
+// FileAssocTitle says "Default File Types"
+// in the language the app shows.
+func FileAssocTitle() string { return In(i18n.Locale()).FileAssocTitle() }
+
+// FileAssocTitle says "Default File Types"
+// in the language of msgs.
+func (msgs Messages) FileAssocTitle() string {
+	return Catalog.Format(msgs.locale, "fileAssocTitle", nil)
+}
+
+// FileAssocDetail says "Choose the types of file that open with Godiff. Godiff shows their repository, with the file in the Files tab."
+// in the language the app shows.
+func FileAssocDetail() string { return In(i18n.Locale()).FileAssocDetail() }
+
+// FileAssocDetail says "Choose the types of file that open with Godiff. Godiff shows their repository, with the file in the Files tab."
+// in the language of msgs.
+func (msgs Messages) FileAssocDetail() string {
+	return Catalog.Format(msgs.locale, "fileAssocDetail", nil)
+}
+
+// FileAssocCurrent says "Current: {app}"
+// in the language the app shows.
+func FileAssocCurrent(app string) string { return In(i18n.Locale()).FileAssocCurrent(app) }
+
+// FileAssocCurrent says "Current: {app}"
+// in the language of msgs.
+func (msgs Messages) FileAssocCurrent(app string) string {
+	return Catalog.Format(msgs.locale, "fileAssocCurrent", map[string]any{"app": app})
+}
+
+// FileAssocNoApp says "No default application"
+// in the language the app shows.
+func FileAssocNoApp() string { return In(i18n.Locale()).FileAssocNoApp() }
+
+// FileAssocNoApp says "No default application"
+// in the language of msgs.
+func (msgs Messages) FileAssocNoApp() string {
+	return Catalog.Format(msgs.locale, "fileAssocNoApp", nil)
+}
+
+// FileAssocDone says "Done"
+// in the language the app shows.
+func FileAssocDone() string { return In(i18n.Locale()).FileAssocDone() }
+
+// FileAssocDone says "Done"
+// in the language of msgs.
+func (msgs Messages) FileAssocDone() string {
+	return Catalog.Format(msgs.locale, "fileAssocDone", nil)
+}
+
+// FileAssocUnavailable says "This window only works in a built and installed Godiff. Build the app with `go tool mygo build`."
+// in the language the app shows.
+func FileAssocUnavailable() string { return In(i18n.Locale()).FileAssocUnavailable() }
+
+// FileAssocUnavailable says "This window only works in a built and installed Godiff. Build the app with `go tool mygo build`."
+// in the language of msgs.
+func (msgs Messages) FileAssocUnavailable() string {
+	return Catalog.Format(msgs.locale, "fileAssocUnavailable", nil)
+}
+
+// FileAssocNoPrevious says "Godiff did not remember the application that opened .{ext} before. Choose the one to open it with in the system's set…"
+// in the language the app shows.
+func FileAssocNoPrevious(ext string) string { return In(i18n.Locale()).FileAssocNoPrevious(ext) }
+
+// FileAssocNoPrevious says "Godiff did not remember the application that opened .{ext} before. Choose the one to open it with in the system's set…"
+// in the language of msgs.
+func (msgs Messages) FileAssocNoPrevious(ext string) string {
+	return Catalog.Format(msgs.locale, "fileAssocNoPrevious", map[string]any{"ext": ext})
+}
+
+// FileAssocFailed says "Could not change the default application for .{ext}"
+// in the language the app shows.
+func FileAssocFailed(ext string) string { return In(i18n.Locale()).FileAssocFailed(ext) }
+
+// FileAssocFailed says "Could not change the default application for .{ext}"
+// in the language of msgs.
+func (msgs Messages) FileAssocFailed(ext string) string {
+	return Catalog.Format(msgs.locale, "fileAssocFailed", map[string]any{"ext": ext})
+}
+
 // MenuCheckForUpdates says "Check for Updates…"
 // in the language the app shows.
 func MenuCheckForUpdates() string { return In(i18n.Locale()).MenuCheckForUpdates() }
