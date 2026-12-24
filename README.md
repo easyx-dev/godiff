@@ -192,7 +192,7 @@ profile。
 ### 在本机构建生产版并覆盖安装
 
 想把这份工作树构建成生产版、并让本机已安装的 Godiff 换成它，不用自己记命令：
-在会读项目命令的 AI agent 里执行
+在会读项目 skill 的 AI agent 里执行
 
 ```text
 /install
@@ -200,13 +200,13 @@ profile。
 
 装到哪里按平台分：macOS 是 `/Applications/Godiff.app`，Windows 是
 `%LOCALAPPDATA%\Programs\Godiff`，Linux 是 `~/.local/godiff.app`。每一步与失败
-时的处理写在 [.agents/commands/install.md](.agents/commands/install.md)（ZCode 把
-`.agents/commands/*.md` 当作斜杠命令）。
+时的处理写在 [.agents/skills/install/SKILL.md](.agents/skills/install/SKILL.md)
+（agent 把 `.agents/skills/<名字>/SKILL.md` 当作 skill，名字就是 `install`）。
 
-agent 不认这条命令时，把下面这段贴给它：
+agent 不认这个 skill 时，把下面这段贴给它：
 
 ```text
-读 .agents/commands/install.md，在本机构建 Godiff 的生产版并覆盖安装：跑与 CI
+读 .agents/skills/install/SKILL.md，在本机构建 Godiff 的生产版并覆盖安装：跑与 CI
 相同的检查，go tool mygo build，退出正在运行的 Godiff，按文档里对应平台的步骤
 安装，最后确认版本号与能启动。不要改版本号，也不要提交。
 ```
@@ -214,7 +214,7 @@ agent 不认这条命令时，把下面这段贴给它：
 只支持本机构建本机安装（macOS、Windows、Linux 都行），需要装好 Go 与 Bun 或
 Node.js 22.6+。它装的是 `version.json` 的版本号加上工作树里未发布的改动，不会
 改版本号，也不会提交；想要一个正式的版本号与各平台的安装包，见
-[.agents/commands/deploy.md](.agents/commands/deploy.md)。
+[.agents/skills/deploy/SKILL.md](.agents/skills/deploy/SKILL.md)。
 
 代码分成这几部分：
 

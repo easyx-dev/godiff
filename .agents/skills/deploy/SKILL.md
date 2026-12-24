@@ -1,8 +1,11 @@
 ---
-description: 发一版 Godiff：完善未提交的改动与更新日志、提升版本号、提交、打 tag 并推送，由 tag 触发 CI 构建各平台安装包并发布 Release
+name: deploy
+description: 发一版 Godiff：完善未提交的改动与更新日志、提升版本号、提交、打 tag 并推送，由 tag 触发 CI 构建各平台安装包并发布 Release。用户要求给 Godiff 发版、发布新版本时使用。
 argument-hint: "[<version>] 例如 0.2.0，省略时按语义化版本推断并让你确认"
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob, AskUserQuestion
 ---
+
+# 给 Godiff 发版
 
 为 Godiff 发一个新版本。tag 是本项目唯一的发布入口：推上去的 tag 会触发
 `.github/workflows/release.yml`，在 macOS、Windows、Linux 上构建安装包，并把
@@ -24,9 +27,9 @@ Release 要 `gh` 已登录），先停下来告诉用户。
 
 ## 2. 定版本号
 
-- 参数 `$1` 给了版本号就用它，先确认它形如 `X.Y.Z`，并且大于 `version.json` 里
+- 调用时给了版本号就用它，先确认它形如 `X.Y.Z`，并且大于 `version.json` 里
   当前的版本。
-- `$1` 没给：看「未发布」一节，有新增或变更就递增 minor，只有修复就递增 patch。
+- 没给：看「未发布」一节，有新增或变更就递增 minor，只有修复就递增 patch。
   用 AskUserQuestion 让用户确认推断出来的版本号，不要自己拍板。
 - 本地或远端已经有 `v<version>` 这个 tag 就停下：发布过的版本号不重发。
 

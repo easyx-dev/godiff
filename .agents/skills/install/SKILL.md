@@ -1,7 +1,10 @@
 ---
-description: 在本机构建生产版 Godiff，覆盖安装到本机的应用位置（macOS / Windows / Linux）
+name: install
+description: 在本机构建生产版 Godiff，覆盖安装到本机的应用位置（macOS / Windows / Linux）。用户要求把当前工作树装到本机、覆盖本机已安装的 Godiff 时使用。
 allowed-tools: Bash, Read, Grep, Glob
 ---
+
+# 在本机构建并覆盖安装 Godiff
 
 把当前工作树构建成本机的生产版 Godiff，覆盖本机已安装的那个，装完直接可用。它只
 落在这台机器上：不提交、不打 tag、不推送任何东西，正式发版走 `/deploy`。

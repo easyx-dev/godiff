@@ -1,0 +1,3 @@
+interface:
+  display_name: "Install Godiff Locally"
+  short_description: "在本机构建生产版并覆盖安装"

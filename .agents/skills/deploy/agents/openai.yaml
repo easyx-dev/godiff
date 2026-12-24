@@ -1,0 +1,3 @@
+interface:
+  display_name: "Deploy Godiff"
+  short_description: "发版：提版本号、打 tag 并发布 Release"
