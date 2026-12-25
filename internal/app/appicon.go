@@ -92,7 +92,7 @@ func (a *about) view() {
 	ui.Box().Style(s.Height(titleBarHeight()), s.Width(s.Fill)).DragWindow()
 	version := mygo.App.Version()
 	if version == "" {
-		version = "0.7.0"
+		version = "0.9.0"
 	}
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8, 24, 20)).Children(func() {
 		if a.bitmap != nil {

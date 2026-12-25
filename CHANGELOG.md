@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [0.9.0]
+
 ### 变更
 
 - 升级 MyGo 框架到 v1.0.0-beta.15：界面改为保留式的信号模型，只重建和重绘变化的
@@ -144,7 +146,8 @@
   词级高亮，已读标记，History，图片预览，带改动计数的文件树，文件图标，在 diff
   中查找，文件过滤与命令栏。
 
-[未发布]: https://github.com/easyx-dev/godiff/compare/v0.8.0...HEAD
+[未发布]: https://github.com/easyx-dev/godiff/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/easyx-dev/godiff/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/easyx-dev/godiff/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/easyx-dev/godiff/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/easyx-dev/godiff/compare/v0.5.0...v0.6.0
