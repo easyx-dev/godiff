@@ -9,7 +9,9 @@ on:
 jobs:
   test:
     # MyGo's native UI layer, and the platform Godiff is developed on.
-    runs-on: macos-latest
+    # macOS 15 on Intel: GitHub's arm64 runners are often short of
+    # capacity, and Go compiles every target on either (MyGo needs no cgo).
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

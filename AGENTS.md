@@ -12,7 +12,7 @@ Godiff 是一个原生、极简、纯本地的 Git 差异查看器：审阅工�
 - Go 版本：见 `go.mod`（`go 1.27.1`）
 - 版权：`© 2026 easyx-dev`（`LICENSE`、`mygo.config.ts`、`locales/*.json` 的
   `aboutCopyright` 三处必须一致）
-- 主要开发平台：macOS（CI 的检查在 `macos-latest` 上跑，MyGo 的原生层也是在这里
+- 主要开发平台：macOS（CI 的检查在 `macos-15-intel` 上跑，MyGo 的原生层也是在这里
   验证的；发布的 Windows 与 Linux 安装包在 `ubuntu-latest` 上构建）
 
 ## 目录结构

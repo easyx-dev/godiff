@@ -19,8 +19,10 @@ concurrency:
 jobs:
   checks:
     # The same platform as the CI workflow, since MyGo's native layer is
-    # verified on it.
-    runs-on: macos-latest
+    # verified on it: macOS 15 on Intel, as GitHub's arm64 runners are
+    # often short of capacity and the builds do not depend on the host's
+    # architecture (MyGo needs no cgo).
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -108,8 +110,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Signing, notarization and the disk image need macOS.
-          - { name: macOS, os: macos-latest, platform: "darwin/universal" }
+          # Signing, notarization and the disk image need macOS, and the
+          # universal build is the same on either architecture.
+          - { name: macOS, os: macos-15-intel, platform: "darwin/universal" }
           # MyGo needs no cgo, so one Ubuntu runner builds both Windows
           # targets and the other both Linux ones. NSIS makes the Windows
           # installers, and osslsigncode signs them there.
